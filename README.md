@@ -2,7 +2,7 @@
 
 Decodify is a 2D Phaser 3 + TypeScript platformer starter kit for the **Decode December: Online Preliminary Hackathon** (5 hours, top 50 teams qualify for the Onsite Final).
 
-Two levels, three lives, coins, stompable enemies, springs, moving platforms, NPCs with dialogue, a level validator, and a live physics tuning panel already work out of the box. Every feature is either JSON data or a small module you can extend.
+Four World 1 levels (`1-1` through `1-4`), three lives, coins, stompable enemies, springs, moving platforms, NPCs with dialogue, a level validator, and a live physics tuning panel already work out of the box. World 1 also ships **Reality Shift** (`Q`, `250ms` cooldown), which flips phase platforms between the `normal` (Cyan) and `corrupted` (Violet) realities. Every feature is either JSON data or a small module you can extend.
 
 ## Prerequisites and quickstart
 
@@ -22,9 +22,10 @@ The game must remain named **Decodify** across the title screen, browser tab (`i
 ## Controls
 
 | Action | Keys |
-| :--- | :--- |
+| -------------------------------- | ----------------------------- |
 | Move | `A` / `D` or Left / Right |
 | Jump | `Space`, `W`, `Z`, or Up |
+| Reality Shift | `Q` (`250ms` cooldown) |
 | Pause | `Esc` or `P` |
 | Restart level | `R` |
 | Unlock all levels (Level Select) | `U` |
@@ -43,7 +44,7 @@ Touch devices get on-screen controls automatically. The base game ships silent o
 ### Scoring rubric (100% Base + Up to 15% Bonus)
 
 | Criterion | Weight | What judges look for |
-| :--- | :---: | :--- |
+| ------------------------------- | ---------- | ------------------------------------------------ |
 | Gameplay and Fun | 30% | Playable, readable, fair progression, enjoyable for a first-time player |
 | Technical Execution | 25% | Clean data-driven code, zero console errors, passes `npm run check` |
 | Creativity and Identity | 25% | Original mechanics, enemies, level ideas, art, or theme |
@@ -54,12 +55,23 @@ A strong non-AI game competes at full 100% weight. If you add AI, the game must 
 
 ## What is in the box
 
-- **1-1 "First Steps"** and **1-2 "The Toolkit"**, plus `_template.json` for new levels.
+- **World 1 levels (`1-1` to `1-4`)** in `src/levels/world1/`, plus `_template.json` for new levels.
 - **Procedural canvas art** in `src/core/textures.ts`, plus ready-to-load PNG examples in `public/assets/`.
 - **Live tuning panel** (`~`) to adjust gravity, jump height, and acceleration during play.
 - **Level validator** (`npm run validate`) checking ragged maps, unknown legend characters, spawns inside walls, and missing goals.
 - **Unit and E2E tests** via Vitest and Playwright (`tests/`).
 - **Optional AI seam** in `src/ai/client.ts` (`ask`, `askJson`, `askLines`, `25 s` timeout) wired through Vite's `/llm` dev proxy for FreeLLMAPI or any OpenAI-compatible `/v1` endpoint. Read [docs/AI.md](docs/AI.md) before using it.
+
+## World 1 level design (1-1 to 1-4)
+
+World 1 extends levels `1-1` through `1-4` in `src/levels/world1/` with **Reality Shift** (`Q` key, `250ms` cooldown) and **Phase Platforms** (`platform.phase`) that alternate between `normal` (Cyan) and `corrupted` (Violet) states.
+
+- **1-1 "First Steps" (`meadow`):** Teaches movement, jumping, stomping walkers, and basic `Q` Reality Shifts using `normal` (`x: 16, y: 13`) and `corrupted` (`x: 20, y: 12`) phase platforms, with one-way ledges, springs, spikes, and upper coins before the goal (`x: 61, y: 14`).
+- **1-2 "The Toolkit" (`dusk`):** Focuses on timing, with moving platforms (`x: 22, y: 13`), springs, spikes, and `Q` shifts (`x: 19` `corrupted`, `x: 41` `normal`, `x: 52` `corrupted`) that must account for the `250ms` cooldown on the way to the goal (`x: 69, y: 14`).
+- **1-3 "Glitch Dimension" (`dusk`):** Dual-reality platforming with alternating `corrupted` (`x: 10, 21, 33`) and `normal` (`x: 14, 29`) phase platforms, moving platforms, a spring (`x: 33, y: 7`), and high ledges and coins before the goal (`x: 43, y: 11`).
+- **1-4 "Zero-Trust Vault" (`cave`):** Chained `corrupted` (`x: 10, 24, 38`) and `normal` (`x: 15, 31, 44`) phase platforms with tighter spike and walker hazards, a moving platform (`x: 27, y: 11`), a spring (`x: 33, y: 6`), and upper ledges leading to the goal (`x: 53, y: 11`).
+
+Changes are scoped strictly to `src/levels/world1/1-1.json` through `1-4.json`, without modifying core mechanics, UI, or AI modules, and are verified with `npm run check`.
 
 ## Project map
 
@@ -90,7 +102,7 @@ docs/                     CHALLENGES.md, CHARACTERS.md, AI.md, EXTENDING.md, LEV
 ## Common tasks
 
 | I want to... | Do this |
-| :--- | :--- |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Draw a character | Put art in `public/assets/`, load in `PreloadScene`, point a texture key at it |
 | Change the hero's look | Draw a 256x32 sheet and point `PLAYER_SPEC.texture` at it |
 | Change how the hero moves | Subclass `Player` and return it from `createPlayer` |
@@ -106,7 +118,7 @@ docs/                     CHALLENGES.md, CHARACTERS.md, AI.md, EXTENDING.md, LEV
 Run `npm run check` before submitting. It verifies that the `Decodify` name is intact, checks `src/` for hardcoded API keys, and runs `validate`, `typecheck`, `test`, and `build`.
 
 | Command | What it does |
-| :--- | :--- |
+| ------------------- | -------------------------------------------------------------------------- |
 | `npm run dev` | Start Vite dev server with hot reload |
 | `npm run check` | Run Decodify identity check, secret scan, `validate`, `typecheck`, `test`, and `build` |
 | `npm run build` | Type-check and build static files into `dist/` |
