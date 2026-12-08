@@ -153,9 +153,10 @@ export class LevelManager {
   }
 
   private spawnObjects(): void {
-    for (const spec of this.def.objects ?? []) {
+    for (const [index, spec] of (this.def.objects ?? []).entries()) {
       const world = {
         ...spec,
+        ...(spec.type === 'coin' ? { runCoinId: `${this.def.id}:coin:${index}` } : {}),
         x: tileCenter(spec.x, this.tileSize),
         y: tileCenter(spec.y, this.tileSize),
       };

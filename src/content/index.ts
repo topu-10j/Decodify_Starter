@@ -24,7 +24,13 @@ import { validateLaserConfig } from '@/utils/laserCycle';
 
 /* ------------------------------------------------------------ built-ins */
 
-registerEntity('coin', (scene, spec) => new Coin(scene, spec.x, spec.y));
+registerEntity('coin', (scene, spec) => {
+  const runCoinId =
+    typeof spec.runCoinId === 'string'
+      ? spec.runCoinId
+      : `${scene.levelDef.id}:coin:${spec.x},${spec.y}`;
+  return new Coin(scene, spec.x, spec.y, runCoinId);
+});
 
 registerEntity('enemy.walker', (scene, spec) => new Walker(scene, spec.x, spec.y));
 

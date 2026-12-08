@@ -58,6 +58,34 @@ describe('InputManager ability input', () => {
     dispatch('blur', {});
     expect(manager.consumePhase()).toBe(false);
     expect(manager.consumeDash()).toBe(false);
+
+    dispatch('keydown', keyEvent('Space'));
+    expect(manager.consumeJump()).toBe(true);
+    dispatch('keydown', keyEvent('Space'));
+    manager.setTouch('left', true);
+    dispatch('blur', {});
+    expect(manager.consumeJump()).toBe(false);
+    expect(manager.jumpHeld).toBe(false);
+    expect(manager.left).toBe(false);
+
+    dispatch('keydown', keyEvent('KeyA'));
+    expect(manager.left).toBe(true);
+    manager.setGameplayActionsEnabled(false);
+    expect(manager.left).toBe(false);
+    dispatch('keydown', keyEvent('KeyD'));
+    dispatch('keydown', keyEvent('Space'));
+    dispatch('keydown', keyEvent('ShiftLeft'));
+    manager.setTouch('right', true);
+    manager.setTouch('jump', true);
+    expect(manager.right).toBe(false);
+    expect(manager.jumpHeld).toBe(false);
+    expect(manager.consumeJump()).toBe(false);
+    expect(manager.consumeDash()).toBe(false);
+
+    manager.setGameplayActionsEnabled(true);
+    expect(manager.right).toBe(false);
+    expect(manager.consumeJump()).toBe(false);
+    expect(manager.consumeDash()).toBe(false);
     manager.destroy();
   });
 });

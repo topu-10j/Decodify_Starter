@@ -15,19 +15,22 @@ class GameState {
   /** Coins collected in the current level (saved as the level best). */
   levelCoins = 0;
   currentLevelId = '';
+  private collectedCoinIds = new Set<string>();
 
   startRun(levelId: string): void {
     this.lives = 3;
     this.coins = 0;
     this.score = 0;
+    this.levelCoins = 0;
+    this.collectedCoinIds.clear();
     runAnalytics.reset();
     this.startLevel(levelId);
   }
 
   /** Entering a new level keeps lives/score, resets per-level counters. */
   startLevel(levelId: string): void {
+    if (this.currentLevelId !== levelId) this.levelCoins = 0;
     this.currentLevelId = levelId;
-    this.levelCoins = 0;
   }
 
   addCoin(): void {
@@ -35,6 +38,16 @@ class GameState {
     this.levelCoins += 1;
     this.addScore(10);
     bus.emit('coins:changed', { coins: this.coins });
+  }
+
+  hasCollectedCoin(id: string): boolean {
+    return this.collectedCoinIds.has(id);
+  }
+
+  collectCoin(id: string): boolean {
+    if (this.collectedCoinIds.has(id)) return false;
+    this.collectedCoinIds.add(id);
+    return true;
   }
 
   addScore(points: number): void {
@@ -55,6 +68,7 @@ class GameState {
     this.score = 0;
     this.levelCoins = 0;
     this.currentLevelId = '';
+    this.collectedCoinIds.clear();
     runAnalytics.reset();
   }
 }

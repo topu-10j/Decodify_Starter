@@ -65,6 +65,46 @@ describe('validateLevel', () => {
     expect(errors.join('\n')).toContain('warning and inactive states');
   });
 
+  it('accepts phase platforms with supported phase and positive integer width', () => {
+    for (const phase of ['normal', 'corrupted']) {
+      const { errors } = validateLevel(
+        level({
+          objects: [
+            { type: 'goal', x: 3, y: 2 },
+            { type: 'platform.phase', x: 2, y: 2, phase, widthTiles: 3 },
+          ],
+        }),
+      );
+      expect(errors).toEqual([]);
+    }
+  });
+
+  it('rejects unsupported phase platform states and widths', () => {
+    for (const phase of ['broken', undefined]) {
+      const { errors } = validateLevel(
+        level({
+          objects: [
+            { type: 'goal', x: 3, y: 2 },
+            { type: 'platform.phase', x: 2, y: 2, phase, widthTiles: 3 },
+          ],
+        }),
+      );
+      expect(errors.join('\n')).toContain('needs phase "normal" or "corrupted"');
+    }
+
+    for (const widthTiles of [0, -1, 1.5, '3', undefined]) {
+      const { errors } = validateLevel(
+        level({
+          objects: [
+            { type: 'goal', x: 3, y: 2 },
+            { type: 'platform.phase', x: 2, y: 2, phase: 'normal', widthTiles },
+          ],
+        }),
+      );
+      expect(errors.join('\n')).toContain('positive integer widthTiles');
+    }
+  });
+
   it('rejects an unknown tile kind', () => {
     const { errors } = validateLevel(level({ legend: { '#': 'lava' } }));
     expect(errors.join('\n')).toContain('unknown tile kind');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approach, clamp, tileCenter } from '@/utils/math';
+import { approach, clamp, tileCenter, worldToTileIndex } from '@/utils/math';
 
 describe('approach', () => {
   it('moves toward the target by at most maxDelta', () => {
@@ -25,5 +25,13 @@ describe('tileCenter', () => {
   it('returns the middle of a tile in pixels', () => {
     expect(tileCenter(0, 32)).toBe(16);
     expect(tileCenter(3, 32)).toBe(112);
+  });
+});
+
+describe('worldToTileIndex', () => {
+  it('uses the containing integer tile and assigns exact boundaries consistently', () => {
+    expect(worldToTileIndex(tileCenter(14, 32), 32)).toBe(14);
+    expect(worldToTileIndex(480, 32)).toBe(15);
+    expect(worldToTileIndex(-1, 32)).toBe(-1);
   });
 });

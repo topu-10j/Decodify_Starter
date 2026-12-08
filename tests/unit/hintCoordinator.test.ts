@@ -32,6 +32,7 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 
 afterEach(() => {
   resetHintState();
+  vi.restoreAllMocks();
 });
 
 describe('HintCoordinator', () => {
@@ -46,6 +47,28 @@ describe('HintCoordinator', () => {
       source: 'offline',
     });
     expect(fetchHint).not.toHaveBeenCalled();
+  });
+
+  it('throttles repeated offline hints and resets the throttle on a new level', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    const publish = vi.fn();
+    const fetchHint = vi.fn();
+    const coordinator = new HintCoordinator(publish, fetchHint);
+
+    expect(coordinator.request(snapshot, facts, false)).toBe(true);
+    expect(coordinator.request(snapshot, facts, false)).toBe(false);
+    expect(publish).toHaveBeenCalledTimes(1);
+
+    now.mockReturnValue(1_999);
+    expect(coordinator.request(snapshot, facts, false)).toBe(false);
+    now.mockReturnValue(2_000);
+    expect(coordinator.request(snapshot, facts, false)).toBe(true);
+    expect(publish).toHaveBeenCalledTimes(2);
+    expect(fetchHint).not.toHaveBeenCalled();
+
+    coordinator.invalidate(true);
+    expect(coordinator.request(snapshot, facts, false)).toBe(true);
+    expect(publish).toHaveBeenCalledTimes(3);
   });
 
   it('prevents duplicate live requests while one is pending and publishes the live result', async () => {

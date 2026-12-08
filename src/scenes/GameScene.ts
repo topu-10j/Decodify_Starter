@@ -25,6 +25,7 @@ import { PhaseManager } from '@/systems/PhaseManager';
 import { runAnalytics, summarizeRun } from '@/systems/RunAnalytics';
 import { save } from '@/systems/SaveManager';
 import { TuningPanel } from '@/ui/TuningPanel';
+import { worldToTileIndex } from '@/utils/math';
 import type { LevelDef, RunResult, RunStatsPayload } from '@/types';
 
 export interface WorldGroups {
@@ -117,6 +118,9 @@ export class GameScene extends Phaser.Scene {
 
     this.level = new LevelManager(this, def);
     this.level.build();
+    for (const coin of this.groups.coins.getChildren() as Coin[]) {
+      if (gameState.hasCollectedCoin(coin.runCoinId)) coin.collect();
+    }
 
     const spawn = this.level.tileToWorld(def.playerStart.x, def.playerStart.y);
     this.player = createPlayer(this, spawn.x, spawn.y);
@@ -248,6 +252,7 @@ export class GameScene extends Phaser.Scene {
   private handleCoin(coin: Coin): void {
     if (this.finished || this.dying) return;
     if (!coin.collect()) return;
+    if (!gameState.collectCoin(coin.runCoinId)) return;
     gameState.addCoin();
     this.burst(coin.x, coin.y, 0xffd166, 6);
   }
@@ -412,8 +417,8 @@ export class GameScene extends Phaser.Scene {
   private requestContextualHint(): void {
     const facts = getLevelFacts(this.levelDef.id);
     const tileSize = this.levelDef.tileSize ?? GAME.TILE_SIZE;
-    const xTile = this.player.x / tileSize;
-    const yTile = this.player.y / tileSize;
+    const xTile = worldToTileIndex(this.player.x, tileSize);
+    const yTile = worldToTileIndex(this.player.y, tileSize);
     const zone = facts.zones.find(
       (candidate) =>
         (candidate.xMin !== undefined || candidate.xMax !== undefined) &&
@@ -448,7 +453,7 @@ export class GameScene extends Phaser.Scene {
 
   private currentZoneId(): string | undefined {
     const facts = getLevelFacts(this.levelDef.id);
-    const xTile = this.player.x / (this.levelDef.tileSize ?? GAME.TILE_SIZE);
+    const xTile = worldToTileIndex(this.player.x, this.levelDef.tileSize ?? GAME.TILE_SIZE);
     return facts.zones.find(
       (candidate) =>
         (candidate.xMin !== undefined || candidate.xMax !== undefined) &&

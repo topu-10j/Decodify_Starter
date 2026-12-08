@@ -22,6 +22,11 @@ export function tileCenter(tile: number, tileSize: number): number {
   return tile * tileSize + tileSize / 2;
 }
 
+/** Tile index containing a world-space coordinate. */
+export function worldToTileIndex(positionPx: number, tileSize: number): number {
+  return Math.floor(positionPx / tileSize);
+}
+
 /** Deterministic pseudo-random generator, so generated art is stable. */
 export function seededRandom(seed: number): () => number {
   let state = seed >>> 0;

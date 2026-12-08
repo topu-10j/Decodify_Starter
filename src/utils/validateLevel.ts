@@ -133,6 +133,18 @@ export function validateLevel(raw: unknown, source = '<level>'): ValidationResul
           fail(`objects[${index}] (hazard.laser) ${laser.message}`);
         }
       }
+      if (object.type === 'platform.phase') {
+        if (object.phase !== 'normal' && object.phase !== 'corrupted') {
+          fail(`objects[${index}] (platform.phase) needs phase "normal" or "corrupted"`);
+        }
+        if (
+          typeof object.widthTiles !== 'number' ||
+          !Number.isInteger(object.widthTiles) ||
+          object.widthTiles <= 0
+        ) {
+          fail(`objects[${index}] (platform.phase) needs a positive integer widthTiles`);
+        }
+      }
       if (!isFiniteNumber(object.x) || !isFiniteNumber(object.y)) {
         fail(`objects[${index}] (${object.type}) needs numeric \`x\` and \`y\``);
         return;

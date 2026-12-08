@@ -38,15 +38,15 @@ export class InputManager {
 
     if (DASH_KEYS.includes(event.code)) {
       event.preventDefault();
-      if (event.repeat) return;
+      if (event.repeat || !this.gameplayActionsEnabled) return;
       this.held.add(event.code);
-      if (this.gameplayActionsEnabled) this.dashQueued = true;
+      this.dashQueued = true;
       return;
     }
 
     if (CAPTURED.has(event.code)) {
       event.preventDefault();
-      if (event.repeat) return;
+      if (event.repeat || !this.gameplayActionsEnabled) return;
       this.held.add(event.code);
       if (JUMP_KEYS.includes(event.code)) this.jumpQueued = true;
     }
@@ -60,10 +60,7 @@ export class InputManager {
   };
 
   private onBlur = (): void => {
-    this.held.clear();
-    this.touch.left = this.touch.right = this.touch.jump = false;
-    this.phaseQueued = false;
-    this.dashQueued = false;
+    this.clearTransient();
   };
 
   get left(): boolean {
@@ -116,12 +113,15 @@ export class InputManager {
 
   /** Called by on-screen touch buttons. */
   setTouch(action: 'left' | 'right' | 'jump', down: boolean): void {
+    if (down && !this.gameplayActionsEnabled) return;
     this.touch[action] = down;
     if (action === 'jump' && down) this.jumpQueued = true;
   }
 
   /** Drop transient state between levels so a held key does not leak. */
   clearTransient(): void {
+    this.held.clear();
+    this.touch.left = this.touch.right = this.touch.jump = false;
     this.jumpQueued = false;
     this.phaseQueued = false;
     this.dashQueued = false;
