@@ -34,7 +34,8 @@
       "name": "NEXUS-ECHO",
       "lines": [
         "Reality fragments ahead.",
-        "Use Q to shift phases and Shift for Cyber Dash across laser beams."
+        "Press Q to switch between Normal and Corrupted realities.",
+        "Wait for lasers to become inactive before crossing. Warning means activation is approaching."
       ]
     },
     {
@@ -94,5 +95,5 @@
     { "type": "platform.moving", "x": 25, "y": 11, "dx": 3, "dy": 0, "speed": 80 },
     { "type": "goal", "x": 43, "y": 11 }
   ],
-  "hint": "Glitch Dimension: use Q for phase platforms and Shift (Cyber Dash) to clear active lasers cleanly."
+  "hint": "Use Q to switch realities. Wait for lasers to become inactive, then use Shift to dash through safely."
 }

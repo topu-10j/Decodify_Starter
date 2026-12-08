@@ -34,7 +34,7 @@
       "name": "VAULT-GUARD",
       "lines": [
         "Zero-Trust Vault engaged.",
-        "Time Q reality shifts and Shift Cyber Dashes around lasers and hazards."
+        "Use Q to switch realities and cross lasers during inactive intervals, not while active."
       ]
     },
     {
@@ -109,5 +109,5 @@
     { "type": "enemy.walker", "x": 47, "y": 11 },
     { "type": "goal", "x": 53, "y": 11 }
   ],
-  "hint": "Zero-Trust Vault: chain Q reality shifts and Shift dashes past lasers while avoiding spikes and walkers."
+  "hint": "Use Q to switch realities. Wait for lasers to become inactive, then cross or use Shift carefully."
 }
