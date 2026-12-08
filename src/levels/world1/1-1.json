@@ -13,7 +13,7 @@
     "^": "spike",
     "S": "spring"
   },
-  "hint": "Move with A / D or Arrow keys, jump with Space, stomp walkers, and try springs or high ledges.",
+  "hint": "Move with A / D or Arrow keys, jump with Space, press Q to Reality Shift between normal and corrupted platforms, and stomp walkers.",
   "map": [
     "................................................................",
     "................................................................",
@@ -41,7 +41,7 @@
       "name": "BOOT-GUIDE",
       "lines": [
         "Welcome to Decodify.",
-        "Jump across gaps, stomp patrolling walkers, and check upper ledges."
+        "Press Q to Reality Shift: cyan platforms are solid in Normal, violet in Corrupted."
       ]
     },
     {
@@ -58,6 +58,25 @@
       "type": "coin",
       "x": 9,
       "y": 14
+    },
+    {
+      "type": "platform.phase",
+      "x": 16,
+      "y": 13,
+      "phase": "normal",
+      "widthTiles": 3
+    },
+    {
+      "type": "coin",
+      "x": 17,
+      "y": 12
+    },
+    {
+      "type": "platform.phase",
+      "x": 20,
+      "y": 12,
+      "phase": "corrupted",
+      "widthTiles": 3
     },
     {
       "type": "coin",

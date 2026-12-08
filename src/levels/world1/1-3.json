@@ -34,16 +34,51 @@
       "name": "NEXUS-ECHO",
       "lines": [
         "Reality fragments ahead.",
-        "Watch the platforms and take the upper route for extra shards."
+        "Press Q to switch normal (cyan) and corrupted (violet) platforms for dual-reality jumps."
       ]
+    },
+    {
+      "type": "platform.phase",
+      "x": 10,
+      "y": 10,
+      "phase": "corrupted",
+      "widthTiles": 3
+    },
+    {
+      "type": "platform.phase",
+      "x": 14,
+      "y": 8,
+      "phase": "normal",
+      "widthTiles": 3
     },
     { "type": "coin", "x": 15, "y": 4 },
     { "type": "coin", "x": 16, "y": 4 },
+    {
+      "type": "platform.phase",
+      "x": 21,
+      "y": 10,
+      "phase": "corrupted",
+      "widthTiles": 3
+    },
     { "type": "coin", "x": 22, "y": 8 },
+    {
+      "type": "platform.phase",
+      "x": 29,
+      "y": 10,
+      "phase": "normal",
+      "widthTiles": 3
+    },
+    {
+      "type": "platform.phase",
+      "x": 33,
+      "y": 9,
+      "phase": "corrupted",
+      "widthTiles": 3
+    },
     { "type": "coin", "x": 36, "y": 5 },
     { "type": "enemy.walker", "x": 19, "y": 11 },
     { "type": "platform.moving", "x": 25, "y": 11, "dx": 3, "dy": 0, "speed": 80 },
     { "type": "goal", "x": 43, "y": 11 }
   ],
-  "hint": "Glitch Dimension: use springs and moving platforms; check upper ledges for extra coins."
+  "hint": "Glitch Dimension: alternate Q reality shifts between normal and corrupted platforms, and use springs or moving platforms for upper coins."
 }
