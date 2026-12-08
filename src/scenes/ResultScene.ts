@@ -78,29 +78,25 @@ export class ResultScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay);
 
-    const elapsedSeconds = gameState.runStartedAt > 0
-      ? Math.max(0, Math.floor((Date.now() - gameState.runStartedAt) / 1000))
-      : 0;
-    const legacyElapsed = `${String(Math.floor(elapsedSeconds / 60)).padStart(2, '0')}:${String(elapsedSeconds % 60).padStart(2, '0')}`;
     const lines = [
       `LEVEL ID          ${levelId}`,
       `OUTCOME           ${outcome.toUpperCase()}`,
-      `RANK              ${stats?.rank ?? 'UNAVAILABLE'}`,
+      `RANK              ${stats?.rank ?? '—'}`,
       `SCORE             ${stats?.score ?? data.score}`,
       `COINS             ${stats?.coins ?? data.coins}`,
-      `DEATHS            ${stats?.deaths ?? gameState.deaths}`,
-      `ELAPSED           ${stats?.formattedElapsed ?? legacyElapsed}`,
-      `ELAPSED MS        ${stats?.elapsedMs ?? 'UNAVAILABLE'}`,
+      `DEATHS            ${stats?.deaths ?? '—'}`,
+      `ELAPSED           ${stats?.formattedElapsed ?? '—'}`,
+      `ELAPSED MS        ${stats?.elapsedMs ?? '—'}`,
       `LIVES             ${stats?.lives ?? data.lives}`,
     ];
 
     this.add
       .text(GAME.WIDTH / 2, 184, lines.join('\n'), {
         fontFamily: GAME.MONO,
-        fontSize: '14px',
+        fontSize: '13px',
         color: '#dbe7ff',
         align: 'left',
-        lineSpacing: 5,
+        lineSpacing: 2,
       })
       .setOrigin(0.5, 0)
       .setDepth(DEPTH.overlay);

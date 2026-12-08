@@ -80,7 +80,7 @@ export class PauseScene extends Phaser.Scene {
 
   private showSettings(): void {
     this.settingsLayer?.destroy(true);
-    const layer = this.add.container(0, 0).setDepth(DEPTH.overlay + 10);
+    const layer = this.add.container(0, 0).setDepth(DEPTH.overlay + 20);
     this.settingsLayer = layer;
     const shade = this.add.rectangle(GAME.WIDTH / 2, GAME.HEIGHT / 2, GAME.WIDTH, GAME.HEIGHT, 0x020817, 0.96);
     const panel = this.add.rectangle(GAME.WIDTH / 2, GAME.HEIGHT / 2, 580, 500, 0x0a2034, 1)

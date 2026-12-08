@@ -127,8 +127,8 @@ export class TitleScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(2);
 
     const hero = this.add.sprite(centerX, 204, PLAYER_SPEC.texture, 0).setScale(3.1).setDepth(3);
-    hero.play('player-idle');
     if (!gameSettings.current.reducedMotion) {
+      hero.play('player-idle');
       this.tweens.add({
         targets: hero, y: 194, duration: 950, yoyo: true, repeat: -1,
         ease: 'Sine.easeInOut',
@@ -204,11 +204,15 @@ export class TitleScene extends Phaser.Scene {
     bg.setInteractive({ useHandCursor: true });
     bg.on('pointerover', () => {
       bg.setFillStyle(0x155e75, 1);
-      this.tweens.add({ targets: [bg, txt], scaleX: 1.035, scaleY: 1.035, duration: 100 });
+      if (!gameSettings.current.reducedMotion) {
+        this.tweens.add({ targets: [bg, txt], scaleX: 1.035, scaleY: 1.035, duration: 100 });
+      }
     });
     bg.on('pointerout', () => {
       bg.setFillStyle(primary ? 0x0e7490 : 0x10243a, 0.98);
-      this.tweens.add({ targets: [bg, txt], scaleX: 1, scaleY: 1, duration: 100 });
+      if (!gameSettings.current.reducedMotion) {
+        this.tweens.add({ targets: [bg, txt], scaleX: 1, scaleY: 1, duration: 100 });
+      }
     });
     bg.on('pointerdown', () => {
       audio.unlock();

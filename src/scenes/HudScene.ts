@@ -4,6 +4,7 @@ import { bus } from '@/core/EventBus';
 import { TEX } from '@/core/textures';
 import { getLevel } from '@/levels/worlds';
 import { gameState } from '@/systems/GameState';
+import { gameSettings } from '@/systems/GameSettings';
 import { TouchControls } from '@/ui/TouchControls';
 
 interface HudIntegrationEvents {
@@ -32,8 +33,10 @@ export class HudScene extends Phaser.Scene {
   private phaseText!: Phaser.GameObjects.Text;
   private dashText!: Phaser.GameObjects.Text;
   private hintPanel!: Phaser.GameObjects.Container;
+  private hintBackground!: Phaser.GameObjects.Rectangle;
   private hintBadge!: Phaser.GameObjects.Text;
   private hintText!: Phaser.GameObjects.Text;
+  private hintBottomInset = 98;
   private hintHideEvent?: Phaser.Time.TimerEvent;
   private toastHideEvent?: Phaser.Time.TimerEvent;
   private toastSequence = 0;
@@ -86,9 +89,11 @@ export class HudScene extends Phaser.Scene {
     this.updatePhase('normal');
     this.updateDash(true, 0);
 
-    this.hintPanel = this.add.container(18, GAME.HEIGHT - (coarsePointer ? 204 : 166))
+    const hintHeight = 68;
+    this.hintBottomInset = coarsePointer ? 136 : 98;
+    this.hintPanel = this.add.container(18, GAME.HEIGHT - this.hintBottomInset - hintHeight)
       .setDepth(depth + 2).setScrollFactor(0);
-    const hintBg = this.add.rectangle(0, 0, 300, 68, 0x071426, 0.9).setOrigin(0, 0)
+    this.hintBackground = this.add.rectangle(0, 0, 300, hintHeight, 0x071426, 0.9).setOrigin(0, 0)
       .setStrokeStyle(1, 0x8b5cf6, 0.75);
     this.hintBadge = this.add.text(10, 6, 'NEXUS  ·  PRESS H', {
       fontFamily: GAME.MONO, fontSize: '9px', color: '#c4b5fd', fontStyle: 'bold',
@@ -97,7 +102,7 @@ export class HudScene extends Phaser.Scene {
       fontFamily: GAME.MONO, fontSize: '9px', color: '#e2e8f0',
       wordWrap: { width: 278, useAdvancedWrap: true },
     });
-    this.hintPanel.add([hintBg, this.hintBadge, this.hintText]);
+    this.hintPanel.add([this.hintBackground, this.hintBadge, this.hintText]);
 
     this.add.text(GAME.WIDTH - 190, 34, 'HP', {
       fontFamily: GAME.MONO, fontSize: '11px', fontStyle: 'bold', color: '#a7f3d0',
@@ -189,6 +194,9 @@ export class HudScene extends Phaser.Scene {
     this.hintHideEvent = undefined;
     this.hintBadge.setText(`NEXUS  ·  ${source.toUpperCase()}`);
     this.hintText.setText(text.slice(0, 160));
+    const panelHeight = Math.max(68, this.hintText.y + this.hintText.height + 8);
+    this.hintBackground.setSize(300, panelHeight);
+    this.hintPanel.setY(GAME.HEIGHT - this.hintBottomInset - panelHeight);
     this.hintPanel.setVisible(true);
     this.hintHideEvent = this.time.delayedCall(8000, () => {
       this.hintPanel.setVisible(false);
@@ -201,7 +209,14 @@ export class HudScene extends Phaser.Scene {
     const sequence = ++this.toastSequence;
     this.toastHideEvent?.remove(false);
     this.tweens.killTweensOf(this.toast);
-    this.toast.setText(text).setAlpha(0);
+    this.toast.setText(text).setAlpha(gameSettings.current.reducedMotion ? 1 : 0);
+    if (gameSettings.current.reducedMotion) {
+      this.toastHideEvent = this.time.delayedCall(3600, () => {
+        if (sequence !== this.toastSequence || !this.toast.active) return;
+        this.toast.setAlpha(0);
+      });
+      return;
+    }
     this.tweens.add({
       targets: this.toast,
       alpha: 1,

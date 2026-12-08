@@ -5,10 +5,15 @@ interface SceneUiState {
   selected?: number;
   settingsLayer?: unknown;
   levelDef?: { id: string };
+  hintBadge?: { text: string };
+  hintText?: { text: string; height: number; y: number };
+  hintBackground?: { height: number };
+  showHint?: (text: string, source: 'live' | 'offline') => void;
   input?: { keyboard?: { listenerCount(event: string): number } };
   cards?: Array<{
     level: { id: string };
     locked: boolean;
+    placeholder: boolean;
     container: {
       list: Array<{ type: string; text?: string }>;
       x: number;
@@ -59,6 +64,14 @@ async function bootToLevel(page: Page): Promise<void> {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(400);
   expect(await activeScenes(page)).toContain('LevelSelect');
+  const registeredProgressionCards = await page.evaluate(() => {
+    const scene = window.__DECODIFY__?.scene.getScene('LevelSelect') as unknown as SceneUiState | undefined;
+    return {
+      firstIsReal: !scene?.cards?.[scene.selected ?? 0]?.placeholder,
+      nextIsReal: scene?.cards?.some(card => card.level.id === '1-2' && !card.placeholder) ?? false,
+    };
+  });
+  expect(registeredProgressionCards).toEqual({ firstIsReal: true, nextIsReal: true });
 
   await page.keyboard.press('Enter');
   await page.waitForTimeout(700);
@@ -87,6 +100,40 @@ test('boots, starts 1-1, and survives movement input', async ({ page }) => {
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
+test('NEXUS replaces long plain-text hints without clipping the panel', async ({ page }) => {
+  await bootToLevel(page);
+  const liveHint = 'x'.repeat(160);
+  await page.evaluate((text) => {
+    const scene = window.__DECODIFY__?.scene.getScene('Hud') as unknown as SceneUiState | undefined;
+    scene?.showHint?.call(scene, text, 'live');
+  }, liveHint);
+
+  const liveState = await page.evaluate(() => {
+    const scene = window.__DECODIFY__?.scene.getScene('Hud') as unknown as SceneUiState | undefined;
+    return {
+      badge: scene?.hintBadge?.text,
+      text: scene?.hintText?.text,
+      textBottom: (scene?.hintText?.y ?? 0) + (scene?.hintText?.height ?? 0) + 8,
+      panelHeight: scene?.hintBackground?.height ?? 0,
+    };
+  });
+  expect(liveState.badge).toContain('LIVE');
+  expect(liveState.text).toBe(liveHint);
+  expect(liveState.panelHeight).toBeGreaterThanOrEqual(liveState.textBottom);
+
+  const offlineHint = 'Offline replacement hint.';
+  await page.evaluate((text) => {
+    const scene = window.__DECODIFY__?.scene.getScene('Hud') as unknown as SceneUiState | undefined;
+    scene?.showHint?.call(scene, text, 'offline');
+  }, offlineHint);
+  const offlineState = await page.evaluate(() => {
+    const scene = window.__DECODIFY__?.scene.getScene('Hud') as unknown as SceneUiState | undefined;
+    return { badge: scene?.hintBadge?.text, text: scene?.hintText?.text };
+  });
+  expect(offlineState.badge).toContain('OFFLINE');
+  expect(offlineState.text).toBe(offlineHint);
+});
+
 test('title modal closes safely and blocks clicks behind it', async ({ page }) => {
   await bootToTitle(page);
 
@@ -112,18 +159,23 @@ test('four level cards fit, mouse and keyboard selection preserve progression', 
     const scene = window.__DECODIFY__?.scene.getScene('LevelSelect') as unknown as SceneUiState | undefined;
     return scene?.cards?.map(card => ({
       id: card.level.id,
-      label: card.container.list.find(child => child.type === 'Text' && child.text !== card.level.id)?.text,
+      labels: card.container.list.filter(child => child.type === 'Text').map(child => child.text),
       locked: card.locked,
+      placeholder: card.placeholder,
       left: card.container.x - card.container.width / 2,
       right: card.container.x + card.container.width / 2,
     }));
   });
-  expect(initialCards?.map(card => card.label)).toEqual([
+  expect(initialCards?.map(card => card.labels[1])).toEqual([
     'First Steps', 'The Toolkit', 'Glitch Dimension', 'Zero-Trust Vault',
   ]);
   expect(initialCards).toHaveLength(4);
   expect(initialCards?.every(card => card.left >= 0 && card.right <= 960)).toBe(true);
   expect(initialCards?.[1]?.locked).toBe(true);
+  const registeredIds = initialCards?.filter(card => !card.placeholder).map(card => card.id) ?? [];
+  expect(registeredIds.length).toBeGreaterThan(0);
+  expect(initialCards?.filter(card => !card.placeholder).every(card => card.labels[2] !== 'COMING SOON')).toBe(true);
+  expect(initialCards?.filter(card => card.placeholder).every(card => card.labels[2] === 'COMING SOON')).toBe(true);
 
   await clickCanvasAt(page, 370, 276);
   expect(await page.evaluate(() => (window.__DECODIFY__?.scene.getScene('LevelSelect') as unknown as SceneUiState | undefined)?.selected)).toBe(1);
@@ -133,9 +185,19 @@ test('four level cards fit, mouse and keyboard selection preserve progression', 
   await page.waitForTimeout(100);
   const afterUnlock = await page.evaluate(() => {
     const scene = window.__DECODIFY__?.scene.getScene('LevelSelect') as unknown as SceneUiState | undefined;
-    return scene?.cards?.map(card => card.locked);
+    return scene?.cards?.map(card => ({
+      id: card.level.id,
+      locked: card.locked,
+      placeholder: card.placeholder,
+    }));
   });
-  expect(afterUnlock).toEqual([false, false, true, true]);
+  const realLevelsAfterUnlock = afterUnlock?.filter(card => !card.placeholder) ?? [];
+  expect(realLevelsAfterUnlock.map(card => card.id)).toEqual(registeredIds);
+  expect(realLevelsAfterUnlock.map(card => card.locked)).toEqual(Array(registeredIds.length).fill(false));
+  expect(afterUnlock?.filter(card => card.placeholder).every(card => card.locked)).toBe(true);
+  if (registeredIds.length === 4) {
+    expect(realLevelsAfterUnlock.map(card => card.locked)).toEqual([false, false, false, false]);
+  }
 
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => page.evaluate(() => (window.__DECODIFY__?.scene.getScene('LevelSelect') as unknown as SceneUiState | undefined)?.selected)).toBe(1);
@@ -155,9 +217,11 @@ test('pause settings close before navigation and pause actions remain usable', a
 
   await clickCanvasAt(page, 480, 332);
   await expect.poll(() => page.evaluate(() => Boolean((window.__DECODIFY__?.scene.getScene('Pause') as unknown as SceneUiState | undefined)?.settingsLayer))).toBe(true);
-  await clickCanvasAt(page, 480, 220);
-  expect(await activeScenes(page)).toContain('Pause');
-  expect(await page.evaluate(() => Boolean((window.__DECODIFY__?.scene.getScene('Pause') as unknown as SceneUiState | undefined)?.settingsLayer))).toBe(true);
+  for (const y of [220, 276, 332, 388]) {
+    await clickCanvasAt(page, 480, y);
+    expect(await activeScenes(page)).toContain('Pause');
+    expect(await page.evaluate(() => Boolean((window.__DECODIFY__?.scene.getScene('Pause') as unknown as SceneUiState | undefined)?.settingsLayer))).toBe(true);
+  }
 
   await page.keyboard.press('Escape');
   await expect.poll(() => page.evaluate(() => Boolean((window.__DECODIFY__?.scene.getScene('Pause') as unknown as SceneUiState | undefined)?.settingsLayer))).toBe(false);

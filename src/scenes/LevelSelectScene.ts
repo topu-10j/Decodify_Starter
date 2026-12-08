@@ -14,6 +14,7 @@ interface Card {
   container: Phaser.GameObjects.Container;
   frame: Phaser.GameObjects.Rectangle;
   locked: boolean;
+  placeholder: boolean;
 }
 
 const LEVEL_LABELS: Record<string, string> = {
@@ -126,8 +127,9 @@ export class LevelSelectScene extends Phaser.Scene {
             .map((placeholder) => ({ ...world.levels[0], ...placeholder }))
         : [];
       const displayWorld: World = { ...world, levels: [...world.levels, ...placeholders] };
+      const registeredIds = new Set(world.levels.map((level) => level.id));
       displayWorld.levels.forEach((level, localIndex) => {
-        this.createCard(displayWorld, level, localIndex, 168 + worldIndex * 210 + 108);
+        this.createCard(displayWorld, level, localIndex, 168 + worldIndex * 210 + 108, !registeredIds.has(level.id));
       });
       worldIndex += 1;
     }
@@ -149,8 +151,8 @@ export class LevelSelectScene extends Phaser.Scene {
     });
   }
 
-  private createCard(world: World, level: LevelDef, localIndex: number, y: number): void {
-    const unlocked = save.isUnlocked(level.id);
+  private createCard(world: World, level: LevelDef, localIndex: number, y: number, placeholder: boolean): void {
+    const unlocked = !placeholder && save.isUnlocked(level.id);
     const height = 176;
     const gap = 14;
     const sidePadding = 48;
@@ -183,7 +185,7 @@ export class LevelSelectScene extends Phaser.Scene {
 
     const best = save.bestFor(level.id);
     const stats = this.add
-      .text(0, 34, level.id === '1-3' || level.id === '1-4' ? 'COMING SOON' : best ? `best  ${best.coins} coins  ·  ${best.score} pts` : 'not played yet', {
+      .text(0, 34, placeholder ? 'COMING SOON' : best ? `best  ${best.coins} coins  ·  ${best.score} pts` : 'not played yet', {
         fontFamily: GAME.MONO,
         fontSize: width < 220 ? '10px' : '12px',
         color: '#b9c9dd',
@@ -213,7 +215,7 @@ export class LevelSelectScene extends Phaser.Scene {
       this.startSelected();
     });
 
-    this.cards.push({ level, container, frame, locked: !unlocked });
+    this.cards.push({ level, container, frame, locked: placeholder || !unlocked, placeholder });
   }
 
   private select(index: number): void {

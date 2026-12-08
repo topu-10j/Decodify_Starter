@@ -3,6 +3,7 @@ import { gameSettings } from '@/systems/GameSettings';
 /** Lightweight synthesized SFX/music: no external assets or network requests. */
 class AudioManager {
   private context?: AudioContext;
+  private resumePromise?: Promise<boolean>;
   private musicNodes: OscillatorNode[] = [];
   private musicGain?: GainNode;
 
@@ -11,11 +12,9 @@ class AudioManager {
     const AudioContextClass = window.AudioContext;
     if (!AudioContextClass) return;
     this.context ??= new AudioContextClass();
-    if (this.context.state === 'suspended') {
-      void this.context.resume().then(() => this.syncMusic());
-    } else {
-      this.syncMusic();
-    }
+    void this.ensureRunning().then((running) => {
+      if (running) this.syncMusic();
+    });
   }
 
   play(kind: 'ui' | 'jump' | 'coin' | 'stomp' | 'hurt' | 'spring' | 'victory' | 'gameover'): void {
@@ -23,11 +22,33 @@ class AudioManager {
     const ctx = this.context;
     if (!ctx) return;
     if (ctx.state !== 'running') {
-      // A click may create the context and request playback in the same gesture.
-      // Resume first, then replay once the browser has unlocked Web Audio.
-      void ctx.resume().then(() => this.play(kind)).catch(() => undefined);
+      void this.ensureRunning().then((running) => {
+        if (running && this.context === ctx && ctx.state === 'running') this.playTone(ctx, kind);
+      });
       return;
     }
+    this.playTone(ctx, kind);
+  }
+
+  private ensureRunning(): Promise<boolean> {
+    const ctx = this.context;
+    if (!ctx) return Promise.resolve(false);
+    if (ctx.state === 'running') return Promise.resolve(true);
+    if (this.resumePromise) return this.resumePromise;
+
+    let attempt: Promise<boolean>;
+    attempt = Promise.resolve()
+      .then(() => ctx.resume())
+      .then(() => ctx.state === 'running')
+      .catch(() => false)
+      .finally(() => {
+        if (this.resumePromise === attempt) this.resumePromise = undefined;
+      });
+    this.resumePromise = attempt;
+    return attempt;
+  }
+
+  private playTone(ctx: AudioContext, kind: 'ui' | 'jump' | 'coin' | 'stomp' | 'hurt' | 'spring' | 'victory' | 'gameover'): void {
     const presets: Record<typeof kind, [number, number, number, OscillatorType]> = {
       ui: [560, 720, 0.075, 'sine'],
       jump: [420, 680, 0.12, 'sine'], coin: [740, 1120, 0.16, 'sine'],
