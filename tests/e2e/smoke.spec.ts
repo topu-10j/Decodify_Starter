@@ -1,5 +1,22 @@
 import { expect, test, type Page } from '@playwright/test';
 
+interface SceneUiState {
+  modalOpen?: boolean;
+  selected?: number;
+  settingsLayer?: unknown;
+  levelDef?: { id: string };
+  input?: { keyboard?: { listenerCount(event: string): number } };
+  cards?: Array<{
+    level: { id: string };
+    locked: boolean;
+    container: {
+      list: Array<{ type: string; text?: string }>;
+      x: number;
+      width: number;
+    };
+  }>;
+}
+
 /**
  * End-to-end smoke tests.
  *
@@ -51,6 +68,12 @@ async function bootToLevel(page: Page): Promise<void> {
   expect(scenes).toContain('Hud');
 }
 
+async function clickCanvasAt(page: Page, x: number, y: number): Promise<void> {
+  const box = await page.locator('canvas').boundingBox();
+  if (!box) throw new Error('Game canvas was not found');
+  await page.mouse.click(box.x + (box.width * x) / 960, box.y + (box.height * y) / 540);
+}
+
 test('boots, starts 1-1, and survives movement input', async ({ page }) => {
   const errors = collectErrors(page);
   await bootToLevel(page);
@@ -62,6 +85,96 @@ test('boots, starts 1-1, and survives movement input', async ({ page }) => {
   await page.keyboard.up('ArrowRight');
 
   expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('title modal closes safely and blocks clicks behind it', async ({ page }) => {
+  await bootToTitle(page);
+
+  await clickCanvasAt(page, 480, 450);
+  await expect.poll(() => page.evaluate(() => (window.__DECODIFY__?.scene.getScene('Title') as unknown as SceneUiState | undefined)?.modalOpen)).toBe(true);
+  await clickCanvasAt(page, 480, 324);
+  await expect.poll(() => page.evaluate(() => window.__DECODIFY__?.scene.getScenes(true).map(scene => scene.scene.key))).toEqual(['Title']);
+  await expect.poll(() => page.evaluate(() => (window.__DECODIFY__?.scene.getScene('Title') as unknown as SceneUiState | undefined)?.modalOpen)).toBe(false);
+
+  await page.keyboard.press('h');
+  await expect.poll(() => page.evaluate(() => (window.__DECODIFY__?.scene.getScene('Title') as unknown as SceneUiState | undefined)?.modalOpen)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => (window.__DECODIFY__?.scene.getScene('Title') as unknown as SceneUiState | undefined)?.modalOpen)).toBe(false);
+  expect(await activeScenes(page)).toEqual(['Title']);
+});
+
+test('four level cards fit, mouse and keyboard selection preserve progression', async ({ page }) => {
+  await bootToTitle(page);
+  await clickCanvasAt(page, 480, 324);
+  await page.waitForFunction(() => window.__DECODIFY__?.scene.isActive('LevelSelect'));
+
+  const initialCards = await page.evaluate(() => {
+    const scene = window.__DECODIFY__?.scene.getScene('LevelSelect') as unknown as SceneUiState | undefined;
+    return scene?.cards?.map(card => ({
+      id: card.level.id,
+      label: card.container.list.find(child => child.type === 'Text' && child.text !== card.level.id)?.text,
+      locked: card.locked,
+      left: card.container.x - card.container.width / 2,
+      right: card.container.x + card.container.width / 2,
+    }));
+  });
+  expect(initialCards?.map(card => card.label)).toEqual([
+    'First Steps', 'The Toolkit', 'Glitch Dimension', 'Zero-Trust Vault',
+  ]);
+  expect(initialCards).toHaveLength(4);
+  expect(initialCards?.every(card => card.left >= 0 && card.right <= 960)).toBe(true);
+  expect(initialCards?.[1]?.locked).toBe(true);
+
+  await clickCanvasAt(page, 370, 276);
+  expect(await page.evaluate(() => (window.__DECODIFY__?.scene.getScene('LevelSelect') as unknown as SceneUiState | undefined)?.selected)).toBe(1);
+  expect(await activeScenes(page)).toEqual(['LevelSelect']);
+
+  await page.keyboard.press('u');
+  await page.waitForTimeout(100);
+  const afterUnlock = await page.evaluate(() => {
+    const scene = window.__DECODIFY__?.scene.getScene('LevelSelect') as unknown as SceneUiState | undefined;
+    return scene?.cards?.map(card => card.locked);
+  });
+  expect(afterUnlock).toEqual([false, false, true, true]);
+
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => page.evaluate(() => (window.__DECODIFY__?.scene.getScene('LevelSelect') as unknown as SceneUiState | undefined)?.selected)).toBe(1);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => {
+    const game = window.__DECODIFY__;
+    const scene = game?.scene.getScene('Game') as unknown as SceneUiState | undefined;
+    return game?.scene.isActive('Game') && scene?.levelDef?.id === '1-2';
+  });
+  expect(await activeScenes(page)).toContain('Hud');
+});
+
+test('pause settings close before navigation and pause actions remain usable', async ({ page }) => {
+  await bootToLevel(page);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__DECODIFY__?.scene.isActive('Pause'));
+
+  await clickCanvasAt(page, 480, 332);
+  await expect.poll(() => page.evaluate(() => Boolean((window.__DECODIFY__?.scene.getScene('Pause') as unknown as SceneUiState | undefined)?.settingsLayer))).toBe(true);
+  await clickCanvasAt(page, 480, 220);
+  expect(await activeScenes(page)).toContain('Pause');
+  expect(await page.evaluate(() => Boolean((window.__DECODIFY__?.scene.getScene('Pause') as unknown as SceneUiState | undefined)?.settingsLayer))).toBe(true);
+
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => Boolean((window.__DECODIFY__?.scene.getScene('Pause') as unknown as SceneUiState | undefined)?.settingsLayer))).toBe(false);
+  expect(await activeScenes(page)).toContain('Pause');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__DECODIFY__?.scene.isActive('Game') && !window.__DECODIFY__?.scene.isActive('Pause'));
+
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__DECODIFY__?.scene.isActive('Pause'));
+  await page.keyboard.press('r');
+  await page.waitForFunction(() => window.__DECODIFY__?.scene.isActive('Game') && !window.__DECODIFY__?.scene.isActive('Pause'));
+  expect(await page.evaluate(() => (window.__DECODIFY__?.scene.getScene('Game') as unknown as SceneUiState | undefined)?.levelDef?.id)).toBe('1-1');
+
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__DECODIFY__?.scene.isActive('Pause'));
+  await page.keyboard.press('q');
+  await page.waitForFunction(() => window.__DECODIFY__?.scene.isActive('LevelSelect'));
 });
 
 test('completing 1-1 unlocks 1-2 and Enter starts the next level', async ({ page }) => {

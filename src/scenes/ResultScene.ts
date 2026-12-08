@@ -5,6 +5,7 @@ import { getLevel, nextLevel } from '@/levels/worlds';
 import { gameState } from '@/systems/GameState';
 import { save } from '@/systems/SaveManager';
 import { Button } from '@/ui/Button';
+import { gameSettings } from '@/systems/GameSettings';
 import type { RunResult } from '@/types';
 
 /** End-of-level / game-over screen. */
@@ -27,12 +28,16 @@ export class ResultScene extends Phaser.Scene {
       .setOrigin(0)
       .setDepth(DEPTH.background)
       .setAlpha(0);
-    this.tweens.add({ targets: backdrop, alpha: 0.94, duration: 420, ease: 'Sine.Out' });
+    if (!gameSettings.current.reducedMotion) {
+      this.tweens.add({ targets: backdrop, alpha: 0.94, duration: 420, ease: 'Sine.Out' });
+    } else backdrop.setAlpha(0.94);
 
     const panel = this.add.rectangle(GAME.WIDTH / 2, 300, 610, 420, 0x071426, 0.76)
       .setStrokeStyle(2, complete ? 0x34d399 : 0xfb7185, 0.72)
       .setDepth(DEPTH.overlay - 1).setAlpha(0).setScale(0.94);
-    this.tweens.add({ targets: panel, alpha: 1, scale: 1, duration: 360, ease: 'Back.Out' });
+    if (!gameSettings.current.reducedMotion) {
+      this.tweens.add({ targets: panel, alpha: 1, scale: 1, duration: 360, ease: 'Back.Out' });
+    } else panel.setAlpha(1).setScale(1);
 
     const heading = this.add
       .text(GAME.WIDTH / 2, 118, complete ? 'LEVEL COMPLETE' : 'GAME OVER', {
@@ -46,7 +51,8 @@ export class ResultScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay)
       .setScale(0.82);
-    this.tweens.add({ targets: heading, scale: 1, duration: 420, ease: 'Back.Out' });
+    if (!gameSettings.current.reducedMotion) this.tweens.add({ targets: heading, scale: 1, duration: 420, ease: 'Back.Out' });
+    else heading.setScale(1);
 
     this.add
       .text(GAME.WIDTH / 2, 172, level?.name ?? data.levelId, {
@@ -61,9 +67,10 @@ export class ResultScene extends Phaser.Scene {
       ? Math.max(0, Math.floor((Date.now() - gameState.runStartedAt) / 1000))
       : 0;
     const elapsed = `${String(Math.floor(elapsedSeconds / 60)).padStart(2, '0')}:${String(elapsedSeconds % 60).padStart(2, '0')}`;
-    const rank = data.score >= 500 ? 'S' : data.score >= 300 ? 'A' : data.score >= 150 ? 'B' : 'C';
     const lines = [
-      `RANK              ${rank}`,
+      `LEVEL ID          ${data.levelId}`,
+      `OUTCOME           ${data.outcome.toUpperCase()}`,
+      'RANK              UNAVAILABLE',
       `SCORE             ${data.score}`,
       `COINS             ${data.coins}`,
       `DEATHS            ${gameState.deaths}`,
@@ -72,9 +79,9 @@ export class ResultScene extends Phaser.Scene {
     ];
 
     this.add
-      .text(GAME.WIDTH / 2, 218, lines.join('\n'), {
+      .text(      GAME.WIDTH / 2, 184, lines.join('\n'), {
         fontFamily: GAME.MONO,
-        fontSize: '15px',
+        fontSize: '14px',
         color: '#dbe7ff',
         align: 'left',
         lineSpacing: 5,
@@ -82,13 +89,13 @@ export class ResultScene extends Phaser.Scene {
       .setOrigin(0.5, 0)
       .setDepth(DEPTH.overlay);
 
-    this.add.text(GAME.WIDTH / 2, 350, 'ROOTx TEAM  ·  DECODIFY', {
+    this.add.text(GAME.WIDTH / 2, 358, 'ROOTx TEAM  ·  DECODIFY', {
       fontFamily: GAME.MONO, fontSize: '11px', color: '#9fb4cc', letterSpacing: 1,
     }).setOrigin(0.5).setDepth(DEPTH.overlay);
 
     if (complete && best) {
       this.add
-        .text(GAME.WIDTH / 2, 378, `BEST  ${best.coins} COINS  ·  ${best.score} PTS`, {
+        .text(GAME.WIDTH / 2, 380, `BEST  ${best.coins} COINS  ·  ${best.score} PTS`, {
           fontFamily: GAME.MONO, fontSize: '11px', color: '#9fb4cc',
         })
         .setOrigin(0.5)
@@ -96,37 +103,48 @@ export class ResultScene extends Phaser.Scene {
     }
 
     if (complete && next) {
-      new Button(this, GAME.WIDTH / 2, 432, `Next: ${next.name}`, {
+      new Button(this, GAME.WIDTH / 2, 426, `Next: ${next.name}`, {
         primary: true,
         onClick: () => this.startNext(next.id),
       });
-      new Button(this, GAME.WIDTH / 2, 484, 'Retry this level', { onClick: () => this.retry() });
+      new Button(this, GAME.WIDTH / 2 - 135, 480, 'Retry this level', { width: 220, onClick: () => this.retry() });
+      new Button(this, GAME.WIDTH / 2 + 135, 480, 'Level select', { width: 220, onClick: () => this.toSelect() });
     } else {
-      new Button(this, GAME.WIDTH / 2, 432, complete ? 'Back to level select' : 'Try again', {
-        primary: !complete,
-        onClick: () => (complete ? this.toSelect() : this.retry()),
+      new Button(this, GAME.WIDTH / 2 - 135, 455, 'Retry this level', {
+        width: 220, primary: !complete, onClick: () => this.retry(),
       });
-      new Button(this, GAME.WIDTH / 2, 484, 'Level select', { onClick: () => this.toSelect() });
+      new Button(this, GAME.WIDTH / 2 + 135, 455, 'Level select', {
+        width: 220, onClick: () => this.toSelect(),
+      });
     }
 
     this.add
       .text(
         GAME.WIDTH / 2,
-        GAME.HEIGHT - 16,
+        GAME.HEIGHT - 8,
         complete && next
           ? 'ENTER  next      R  retry      ESC  level select'
           : 'ENTER / ESC  level select      R  retry',
-        { fontFamily: GAME.MONO, fontSize: '12px', color: '#c9d6e8' },
+        { fontFamily: GAME.MONO, fontSize: '10px', color: '#c9d6e8' },
       )
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay);
 
-    this.input.keyboard?.on('keydown-ENTER', () => {
+    const keyboard = this.input.keyboard;
+    const onEnter = (): void => {
       if (complete && next) this.startNext(next.id);
       else this.toSelect();
+    };
+    const onEscape = (): void => this.toSelect();
+    const onRetry = (): void => this.retry();
+    keyboard?.on('keydown-ENTER', onEnter);
+    keyboard?.on('keydown-ESC', onEscape);
+    keyboard?.on('keydown-R', onRetry);
+    this.events.once('shutdown', () => {
+      keyboard?.off('keydown-ENTER', onEnter);
+      keyboard?.off('keydown-ESC', onEscape);
+      keyboard?.off('keydown-R', onRetry);
     });
-    this.input.keyboard?.on('keydown-ESC', () => this.toSelect());
-    this.input.keyboard?.on('keydown-R', () => this.retry());
   }
 
   private startNext(levelId: string): void {

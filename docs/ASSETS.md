@@ -1,15 +1,13 @@
 # Assets and art
 
-The starter ships with **zero external asset files**. Every texture is drawn at
-boot with the Canvas 2D API in `src/core/textures.ts`. That means:
+The project uses procedural Canvas textures plus bundled PNG character sheets. The procedural textures are drawn at boot in `src/core/textures.ts`. That means:
 
-- `npm install` cannot fail on a missing image;
-- there are no licenses to audit;
-- the whole game is one `git clone` with no downloads;
-- recolouring the game is a code edit, not a Photoshop session.
+- `npm install` does not fetch image assets;
+- runtime does not depend on remote asset downloads;
+- missing optional external files can be replaced by procedural fallbacks;
+- recolouring the generated environment is a code edit.
 
-It also means the art is deliberately simple. It is a placeholder with
-personality, not a final art pass.
+The bundled character PNGs are part of this project archive. Their original authoring provenance is not recorded in the starter history, so the submitting team should confirm authorship/permission before public redistribution.
 
 > **Drawing your own character?** Start with
 > [CHARACTERS.md](CHARACTERS.md). It covers the hero sheet, NPC images, the
@@ -170,35 +168,38 @@ bundle. If you add a webfont, put the `.woff2` in `public/fonts/`, load it with
 
 ---
 
-## Audio is a participant challenge
+## Audio implementation
 
-The starter ships with no `AudioManager`, no mute key, and no audio files. That
-is deliberate: browser autoplay policies and audio licensing are common
-time-sinks, and the base game's job is to teach structure, not mixing.
-
-Adding sound is **[challenge 11](CHALLENGES.md#challenge-11--give-it-a-voice)**.
-It is an opt-in, not a missing file. The seams are:
-
-1. `public/audio/` for files;
-2. `PreloadScene.preload()` for `this.load.audio(...)`;
-3. a guarded `this.sound.play('key')` at the event site (`Player` jump,
-   `Coin.collect`, `GameScene.completeLevel`);
-4. music started on the first user gesture, not in `create()`;
-5. a mute toggle persisted like the tuning overrides.
-
-Keep it optional. The game must boot, play, and complete with every audio file
-deleted. If you add a track or a pack, record its license and credit here or in
-a `CREDITS.md` — “free” is not a license.
-
----
+The current project includes `src/systems/AudioManager.ts`, which synthesizes jump, coin, stomp, hurt, spring, victory, and game-over sounds plus a quiet ambient chord using the Web Audio API. It unlocks after a gameplay keyboard/pointer gesture and safely remains silent when Web Audio is unavailable. Music and SFX have separate enable and volume settings. No external audio files or network requests are required.
 
 ## Attribution and redistribution
 
 If you distribute a game built from this starter:
 
 - the **code** is yours to adapt; add your own license if you publish it;
-- the **generated art** is produced by the code, so it carries no separate
-  asset license;
+- the **procedural art** is produced by project code;
+- bundled character PNGs need confirmed author/permission details before public redistribution;
 - any third-party art or audio you add keeps its own license — comply with it;
 - if you use a CC-BY asset, put the credit somewhere a player can see it, not
   only in the repository.
+
+
+## Current project asset credits (Person 3 update)
+
+| Asset | Path | Runtime use | Source / license status |
+| --- | --- | --- | --- |
+| Decodify hero spritesheet | `public/assets/decodify-anime-hero.png` | 256×32, eight 32×32 frames: idle, run×4, jump, fall, hurt | Bundled project asset; authoring provenance is not recorded in the supplied repository. Confirm team authorship/permission before public redistribution. |
+| Ninja enemy spritesheet | `public/assets/ninja-enemy.png` | 64×32, two 32×32 frames | Bundled project asset; authoring provenance is not recorded in the supplied repository. Confirm team authorship/permission before public redistribution. |
+| Demo sprites | `public/assets/demo-*.png` | Optional examples, not loaded by default | Starter examples; retain their existing attribution/terms if redistributed separately. |
+| UI/gameplay audio | Web Audio synthesis in `src/systems/AudioManager.ts` | Procedural SFX and ambient chord | Synthesized at runtime; no external recording or downloaded track. |
+| Environment/background | `src/core/background.ts`, `src/core/textures.ts` | Procedural shapes, particles, tiles | Procedural project code; no external image dependency. |
+
+No third-party font or remote image/audio dependency is added by this update. The audio README documents the synthesized sound design.
+
+
+## Asset provenance status
+
+- `public/assets/decodify-anime-hero.png` is the project hero sheet, 256×32 (eight 32×32 frames), art-directed from the character reference supplied by the team.
+- `public/assets/ninja-enemy.png` is a 64×32 two-frame enemy sheet, art-directed from the supplied hooded-ninja reference.
+- The current archive does not contain original author/license metadata for these PNGs. Confirm the source/permission with the person who created or supplied them before public redistribution. Do not describe them as CC0 or commercially licensed without evidence.
+- No third-party audio files are bundled; all SFX and ambient music are synthesized in `src/systems/AudioManager.ts`.

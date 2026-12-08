@@ -9,6 +9,8 @@ import { PLAYER_SPEC } from '@/content/player';
 import { save } from '@/systems/SaveManager';
 import { gameSettings } from '@/systems/GameSettings';
 import { audio } from '@/systems/AudioManager';
+import { WORLDS } from '@/levels/worlds';
+import { gameState } from '@/systems/GameState';
 
 /**
  * Boot: build the generated art and restore tuning, then move on.
@@ -100,7 +102,7 @@ export class TitleScene extends Phaser.Scene {
     const centerX = GAME.WIDTH / 2;
 
     // Subtle animated digital stars; visual-only and safe for gameplay.
-    for (let i = 0; i < 42; i += 1) {
+    for (let i = 0; i < (gameSettings.current.reducedMotion ? 0 : 42); i += 1) {
       const x = Phaser.Math.Between(18, GAME.WIDTH - 18);
       const y = Phaser.Math.Between(16, GAME.HEIGHT - 16);
       const dot = this.add.circle(x, y, Phaser.Math.Between(1, 2), 0x67e8f9, 0.55);
@@ -110,7 +112,7 @@ export class TitleScene extends Phaser.Scene {
       });
     }
 
-    const panel = this.add.rectangle(centerX, 264, 590, 390, 0x071426, 0.86);
+    const panel = this.add.rectangle(centerX, 270, 590, 430, 0x071426, 0.86);
     panel.setStrokeStyle(2, 0x22d3ee, 0.85);
     panel.setDepth(1);
 
@@ -124,17 +126,35 @@ export class TitleScene extends Phaser.Scene {
       color: '#67e8f9',
     }).setOrigin(0.5).setDepth(2);
 
-    const hero = this.add.sprite(centerX, 224, PLAYER_SPEC.texture, 0).setScale(3.1).setDepth(3);
+    const hero = this.add.sprite(centerX, 204, PLAYER_SPEC.texture, 0).setScale(3.1).setDepth(3);
     hero.play('player-idle');
-    this.tweens.add({
-      targets: hero, y: 214, duration: 950, yoyo: true, repeat: -1,
-      ease: 'Sine.easeInOut',
-    });
+    if (!gameSettings.current.reducedMotion) {
+      this.tweens.add({
+        targets: hero, y: 194, duration: 950, yoyo: true, repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    }
 
-    this.makeMenuButton(centerX, 300, '▶  PLAY / LEVEL SELECT', () => this.play(), true);
-    this.makeMenuButton(centerX, 344, '⚙  SETTINGS', () => this.showSettings(), false);
-    this.makeMenuButton(centerX, 388, '⌨  HOW TO PLAY', () => this.showHelp(), false);
-    this.makeMenuButton(centerX, 432, '✦  CREDITS', () => this.showCredits(), false);
+    this.makeMenuButton(centerX, 282, '▶  START GAME', () => this.startGame(), true);
+    this.makeMenuButton(centerX, 324, '▦  LEVEL SELECT', () => this.play(), false);
+    this.makeMenuButton(centerX, 366, '⚙  SETTINGS', () => this.showSettings(), false);
+    this.makeMenuButton(centerX, 408, '⌨  HOW TO PLAY', () => this.showHelp(), false);
+    this.makeMenuButton(centerX, 450, '✦  CREDITS', () => this.showCredits(), false);
+
+    const soundToggle = this.add.text(GAME.WIDTH - 24, 22, '', {
+      fontFamily: GAME.MONO, fontSize: '11px', fontStyle: 'bold', color: '#86efac',
+      backgroundColor: '#071426dd', padding: { x: 9, y: 6 },
+    }).setOrigin(1, 0).setDepth(5).setInteractive({ useHandCursor: true });
+    const refreshSound = () => soundToggle.setText(gameSettings.current.soundEnabled ? 'SFX  ON' : 'SFX  OFF')
+      .setColor(gameSettings.current.soundEnabled ? '#86efac' : '#fda4af');
+    refreshSound();
+    soundToggle.on('pointerdown', () => {
+      audio.unlock();
+      const enabled = gameSettings.toggle('soundEnabled');
+      this.sound.mute = !enabled;
+      refreshSound();
+      audio.play('ui');
+    });
 
     this.footer = this.add.text(centerX, GAME.HEIGHT - 18,
       'A / D or ← → MOVE     SPACE JUMP     ESC PAUSE     R RESET PROGRESS', {
@@ -142,13 +162,35 @@ export class TitleScene extends Phaser.Scene {
       }).setOrigin(0.5).setDepth(3);
 
     this.modalOpen = false;
-    this.input.keyboard?.on('keydown-ENTER', () => { if (!this.modalOpen) this.play(); });
-    this.input.keyboard?.on('keydown-SPACE', () => { if (!this.modalOpen) this.play(); });
-    this.input.keyboard?.on('keydown-H', () => this.showHelp());
-    this.input.keyboard?.on('keydown-R', () => this.resetProgress());
-    this.input.keyboard?.on('keydown-ESC', () => {
+    const keyboard = this.input.keyboard;
+    const onEnter = (): void => {
+      if (!this.modalOpen) {
+        audio.unlock();
+        audio.play('ui');
+        this.play();
+      }
+    };
+    const onSpace = onEnter;
+    const onHelp = (): void => this.showHelp();
+    const onReset = (): void => { if (!this.modalOpen) this.resetProgress(); };
+    const onEscape = (): void => {
       if (this.modalOpen) this.closeModal?.();
       else this.play();
+    };
+    keyboard?.on('keydown-ENTER', onEnter);
+    keyboard?.on('keydown-SPACE', onSpace);
+    keyboard?.on('keydown-H', onHelp);
+    keyboard?.on('keydown-R', onReset);
+    keyboard?.on('keydown-ESC', onEscape);
+    this.events.once('shutdown', () => {
+      keyboard?.off('keydown-ENTER', onEnter);
+      keyboard?.off('keydown-SPACE', onSpace);
+      keyboard?.off('keydown-H', onHelp);
+      keyboard?.off('keydown-R', onReset);
+      keyboard?.off('keydown-ESC', onEscape);
+      this.closeModal?.();
+      this.closeModal = undefined;
+      this.settingsLayer = undefined;
     });
   }
 
@@ -168,27 +210,34 @@ export class TitleScene extends Phaser.Scene {
       bg.setFillStyle(primary ? 0x0e7490 : 0x10243a, 0.98);
       this.tweens.add({ targets: [bg, txt], scaleX: 1, scaleY: 1, duration: 100 });
     });
-    bg.on('pointerdown', action);
+    bg.on('pointerdown', () => {
+      audio.unlock();
+      audio.play('ui');
+      action();
+    });
   }
 
   private showSettings(): void {
+    if (this.modalOpen) return;
     this.settingsLayer?.destroy(true);
     const layer = this.add.container(0, 0).setDepth(20);
     this.modalOpen = true;
     this.settingsLayer = layer;
     const shade = this.add.rectangle(GAME.WIDTH / 2, GAME.HEIGHT / 2, GAME.WIDTH, GAME.HEIGHT, 0x020817, 0.96);
-    const panel = this.add.rectangle(GAME.WIDTH / 2, GAME.HEIGHT / 2, 520, 340, 0x0a2034, 1)
+    const panel = this.add.rectangle(GAME.WIDTH / 2, GAME.HEIGHT / 2, 580, 500, 0x0a2034, 1)
       .setStrokeStyle(2, 0x8b5cf6, 0.95);
-    const title = this.add.text(GAME.WIDTH / 2, 145, 'SYSTEM SETTINGS', {
+    const title = this.add.text(GAME.WIDTH / 2, 72, 'SYSTEM SETTINGS', {
       fontFamily: GAME.FONT, fontSize: '30px', color: '#c4b5fd', fontStyle: 'bold',
     }).setOrigin(0.5);
     layer.add([shade, panel, title]);
 
-    const rows: Array<{ key: 'soundEnabled' | 'musicEnabled' | 'screenShake' | 'particleEffects'; label: string; y: number }> = [
-      { key: 'soundEnabled', label: 'SOUND EFFECTS', y: 205 },
-      { key: 'musicEnabled', label: 'BACKGROUND MUSIC', y: 250 },
-      { key: 'screenShake', label: 'SCREEN SHAKE', y: 295 },
-      { key: 'particleEffects', label: 'PARTICLE EFFECTS', y: 340 },
+    const rows: Array<{ key: 'soundEnabled' | 'musicEnabled' | 'screenShake' | 'particleEffects' | 'reducedMotion' | 'flashReduction'; label: string; y: number }> = [
+      { key: 'soundEnabled', label: 'SOUND EFFECTS', y: 150 },
+      { key: 'musicEnabled', label: 'BACKGROUND MUSIC', y: 190 },
+      { key: 'screenShake', label: 'SCREEN SHAKE', y: 230 },
+      { key: 'particleEffects', label: 'PARTICLE EFFECTS', y: 270 },
+      { key: 'reducedMotion', label: 'REDUCED MOTION', y: 310 },
+      { key: 'flashReduction', label: 'REDUCE FLASH', y: 350 },
     ];
     const controls = new Map<string, Phaser.GameObjects.Text>();
     const refresh = () => rows.forEach(({ key }) => {
@@ -206,9 +255,17 @@ export class TitleScene extends Phaser.Scene {
         fontFamily: GAME.MONO, fontSize: '14px', fontStyle: 'bold', color: '#86efac',
       }).setOrigin(1, 0.5).setInteractive({ useHandCursor: true });
       value.on('pointerdown', () => {
+        audio.unlock();
+        audio.play('ui');
         const enabled = gameSettings.toggle(key);
         if (key === 'soundEnabled') this.sound.mute = !enabled;
         if (key === 'musicEnabled') audio.syncMusic();
+        // Reduced motion also disables shake and particle bursts without
+        // taking ownership of Person 1's gameplay scene implementation.
+        if (key === 'reducedMotion' && enabled) {
+          if (gameSettings.current.screenShake) gameSettings.toggle('screenShake');
+          if (gameSettings.current.particleEffects) gameSettings.toggle('particleEffects');
+        }
         refresh();
       });
       controls.set(key, value);
@@ -216,7 +273,30 @@ export class TitleScene extends Phaser.Scene {
     });
     refresh();
 
-    const back = this.add.text(GAME.WIDTH / 2, 415, '‹  BACK TO MAIN MENU', {
+    const volumeRows: Array<{ key: 'musicVolume' | 'sfxVolume'; label: string; y: number }> = [
+      { key: 'musicVolume', label: 'MUSIC VOLUME', y: 395 },
+      { key: 'sfxVolume', label: 'SFX VOLUME', y: 435 },
+    ];
+    volumeRows.forEach(({ key, label, y }) => {
+      this.add.text(GAME.WIDTH / 2 - 170, y, label, {
+        fontFamily: GAME.MONO, fontSize: '13px', color: '#e0f2fe',
+      }).setOrigin(0, 0.5).setDepth(21);
+      const value = this.add.text(GAME.WIDTH / 2 + 160, y, '', {
+        fontFamily: GAME.MONO, fontSize: '13px', color: '#67e8f9', fontStyle: 'bold',
+      }).setOrigin(1, 0.5).setInteractive({ useHandCursor: true }).setDepth(21);
+      const update = () => value.setText(`${Math.round(gameSettings.current[key] * 100)}%  CYCLE`);
+      update();
+      value.on('pointerdown', () => {
+        audio.unlock();
+        audio.play('ui');
+        gameSettings.cycleVolume(key);
+        if (key === 'musicVolume') audio.syncMusic();
+        update();
+      });
+      layer.add(value);
+    });
+
+    const back = this.add.text(GAME.WIDTH / 2, 490, '‹  BACK TO MAIN MENU', {
       fontFamily: GAME.MONO, fontSize: '13px', color: '#67e8f9',
     }).setOrigin(0.5).setInteractive({ useHandCursor: true });
     back.on('pointerdown', () => {
@@ -243,8 +323,17 @@ export class TitleScene extends Phaser.Scene {
     const title = this.add.text(GAME.WIDTH / 2, 190, 'FIELD MANUAL', {
       fontFamily: GAME.FONT, fontSize: '30px', color: '#67e8f9', fontStyle: 'bold',
     }).setOrigin(0.5);
-    const copy = this.add.text(GAME.WIDTH / 2, 285,
-      'A / D or LEFT / RIGHT  —  MOVE\nSPACE  —  JUMP\nQ  —  DASH (NOT CONFIGURED)\nSHIFT  —  SPRINT (NOT CONFIGURED)\nH  —  HELP\nESC  —  CLOSE / PAUSE\nCOLLECT COINS AND REACH THE EXIT\n\nCLICK OR PRESS ESC TO RETURN', {
+    const copy = this.add.text(GAME.WIDTH / 2, 285, [
+      'A / D or LEFT / RIGHT  —  MOVE',
+      'SPACE  —  JUMP',
+      'Q  —  DASH (NOT CONFIGURED)',
+      'SHIFT  —  SPRINT (NOT CONFIGURED)',
+      'H  —  HELP',
+      'ESC  —  CLOSE / PAUSE',
+      'COLLECT COINS AND REACH THE EXIT',
+      '',
+      'CLICK OR PRESS ESC TO RETURN',
+    ].join('\n'), {
         fontFamily: GAME.MONO, fontSize: '16px', color: '#e2f5ff', align: 'center', lineSpacing: 12,
       }).setOrigin(0.5);
     overlay.add([shade, title, copy]);
@@ -262,8 +351,19 @@ export class TitleScene extends Phaser.Scene {
     const title = this.add.text(GAME.WIDTH / 2, 190, 'DECODIFY · FRACTURED REALITY', {
       fontFamily: GAME.FONT, fontSize: '28px', color: '#67e8f9', fontStyle: 'bold',
     }).setOrigin(0.5);
-    const copy = this.add.text(GAME.WIDTH / 2, 270,
-      'An original cyberpunk platform adventure\nOriginal anime-inspired hero art\nBuilt with Phaser 3 + TypeScript\n\nROOTx TEAM  ·  PERSON 1 / PERSON 2 / PERSON 3\n\nClick or press ESC to return', {
+    const copy = this.add.text(GAME.WIDTH / 2, 270, [
+      'An original cyberpunk platform adventure',
+      'Original anime-inspired hero art',
+      'Built with Phaser 3 + TypeScript + Vite',
+      '',
+      'ROOTx TEAM',
+      'Person 1 — Core gameplay and systems',
+      'Person 2 — Level design and world data',
+      'Person 3 — UI, presentation, visual design and QA',
+      'Person 4 — NEXUS and AI integration',
+      '',
+      'Click or press ESC to return',
+    ].join('\n'), {
         fontFamily: GAME.MONO, fontSize: '16px', color: '#e2f5ff', align: 'center', lineSpacing: 10,
       }).setOrigin(0.5);
     overlay.add([shade, title, copy]);
@@ -275,6 +375,17 @@ export class TitleScene extends Phaser.Scene {
 
   private play(): void {
     this.scene.start(SCENES.LEVEL_SELECT);
+  }
+
+  private startGame(): void {
+    const firstUnlocked = WORLDS.flatMap((world) => world.levels).find((level) => save.isUnlocked(level.id));
+    const level = firstUnlocked ?? WORLDS[0]?.levels[0];
+    if (!level) {
+      this.play();
+      return;
+    }
+    gameState.startRun(level.id);
+    this.scene.start(SCENES.GAME, { levelId: level.id });
   }
 
   private resetProgress(): void {

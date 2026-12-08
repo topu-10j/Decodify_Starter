@@ -9,18 +9,18 @@ import type { Theme, ThemeName } from '@/types';
 export const THEMES: Record<ThemeName, Theme> = {
   // TODO(workshop): add your own theme here (challenge 7).
   meadow: {
-    sky: 0x7dc4e8,
-    hillFar: 0x9fd39a,
-    hillNear: 0x6fb56a,
-    cloud: 0xf6fbff,
-    accent: 0x3f8f4a,
+    sky: 0x080b18,
+    hillFar: 0x101b33,
+    hillNear: 0x162747,
+    cloud: 0x00e5ff,
+    accent: 0x39ff88,
   },
   cave: {
-    sky: 0x191a2b,
-    hillFar: 0x2b2d46,
-    hillNear: 0x3a3d5c,
-    cloud: 0x4b4e73,
-    accent: 0x8f7bd8,
+    sky: 0x080b18,
+    hillFar: 0x21113a,
+    hillNear: 0x3b174d,
+    cloud: 0xff3864,
+    accent: 0x00e5ff,
   },
   neon: {
     sky: 0x071426,
@@ -30,11 +30,11 @@ export const THEMES: Record<ThemeName, Theme> = {
     accent: 0x8b5cf6,
   },
   dusk: {
-    sky: 0x3b2b57,
-    hillFar: 0x5b3f74,
-    hillNear: 0x7c4f7e,
-    cloud: 0xf0b8a8,
-    accent: 0xe38f5c,
+    sky: 0x140b24,
+    hillFar: 0x29154a,
+    hillNear: 0x4a1e65,
+    cloud: 0x9b5cff,
+    accent: 0xff3864,
   },
 };
 

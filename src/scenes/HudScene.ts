@@ -27,6 +27,7 @@ export class HudScene extends Phaser.Scene {
     this.levelId = data.levelId ?? gameState.currentLevelId;
     const level = getLevel(this.levelId);
     const depth = DEPTH.hud;
+    const coarsePointer = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
 
     const bar = this.add.rectangle(GAME.WIDTH / 2, 34, GAME.WIDTH - 28, 54, 0x061426, 0.92)
       .setStrokeStyle(1, 0x22d3ee, 0.75).setDepth(depth - 1).setScrollFactor(0);
@@ -52,17 +53,16 @@ export class HudScene extends Phaser.Scene {
       fontFamily: GAME.MONO, fontSize: '9px', color: '#67e8f9', letterSpacing: 1,
     }).setOrigin(0.5, 0).setDepth(depth + 1).setScrollFactor(0);
 
-    const corrupted = ['dusk', 'cave', 'neon'].includes(level?.theme ?? '');
-    this.add.text(12, 76, corrupted ? 'REALITY: CORRUPTED' : 'REALITY: NORMAL', {
-      fontFamily: GAME.MONO, fontSize: '10px', color: corrupted ? '#fda4af' : '#86efac',
+    this.add.text(12, 76, 'PHASE: NOT INTEGRATED', {
+      fontFamily: GAME.MONO, fontSize: '10px', color: '#fcd34d',
       backgroundColor: '#071426cc', padding: { x: 7, y: 4 },
     }).setOrigin(0, 0).setDepth(depth + 2).setScrollFactor(0);
-    this.add.text(GAME.WIDTH - 12, 76, 'DASH: NOT CONFIGURED', {
+    this.add.text(GAME.WIDTH - 12, 76, 'DASH: NOT INTEGRATED', {
       fontFamily: GAME.MONO, fontSize: '10px', color: '#fcd34d',
       backgroundColor: '#071426cc', padding: { x: 7, y: 4 },
     }).setOrigin(1, 0).setDepth(depth + 2).setScrollFactor(0);
 
-    const hintPanel = this.add.container(18, GAME.HEIGHT - 142).setDepth(depth + 2).setScrollFactor(0);
+    const hintPanel = this.add.container(18, GAME.HEIGHT - (coarsePointer ? 180 : 142)).setDepth(depth + 2).setScrollFactor(0);
     const hintBg = this.add.rectangle(0, 0, 300, 46, 0x071426, 0.86).setOrigin(0, 0)
       .setStrokeStyle(1, 0x8b5cf6, 0.75);
     const hintLabel = this.add.text(10, 6, 'NEXUS  ·  OFFLINE', {
@@ -96,7 +96,7 @@ export class HudScene extends Phaser.Scene {
     pause.on('pointerout', () => pauseBg.setFillStyle(0x12364a));
     pause.on('pointerdown', () => this.pauseGame());
 
-    this.toast = this.add.text(GAME.WIDTH / 2, GAME.HEIGHT - 76, '', {
+    this.toast = this.add.text(GAME.WIDTH / 2, 124, '', {
       fontFamily: GAME.FONT, fontSize: '16px', color: '#f0fbff',
       backgroundColor: '#071426eF', padding: { x: 14, y: 8 }, align: 'center',
       wordWrap: { width: 620 },
@@ -111,7 +111,7 @@ export class HudScene extends Phaser.Scene {
     );
 
     // The bundled level hint is available without network access; NEXUS marks it OFFLINE.
-    if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) {
+    if (coarsePointer) {
       this.touch = new TouchControls(this);
     }
 

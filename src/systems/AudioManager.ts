@@ -18,11 +18,18 @@ class AudioManager {
     }
   }
 
-  play(kind: 'jump' | 'coin' | 'stomp' | 'hurt' | 'spring' | 'victory' | 'gameover'): void {
-    if (!gameSettings.current.soundEnabled) return;
+  play(kind: 'ui' | 'jump' | 'coin' | 'stomp' | 'hurt' | 'spring' | 'victory' | 'gameover'): void {
+    if (!gameSettings.current.soundEnabled || gameSettings.current.sfxVolume <= 0) return;
     const ctx = this.context;
-    if (!ctx || ctx.state !== 'running') return;
+    if (!ctx) return;
+    if (ctx.state !== 'running') {
+      // A click may create the context and request playback in the same gesture.
+      // Resume first, then replay once the browser has unlocked Web Audio.
+      void ctx.resume().then(() => this.play(kind)).catch(() => undefined);
+      return;
+    }
     const presets: Record<typeof kind, [number, number, number, OscillatorType]> = {
+      ui: [560, 720, 0.075, 'sine'],
       jump: [420, 680, 0.12, 'sine'], coin: [740, 1120, 0.16, 'sine'],
       stomp: [180, 90, 0.13, 'triangle'], hurt: [260, 100, 0.24, 'sawtooth'],
       spring: [300, 820, 0.22, 'triangle'], victory: [520, 1040, 0.52, 'sine'],
@@ -35,7 +42,8 @@ class AudioManager {
     oscillator.frequency.setValueAtTime(from, ctx.currentTime);
     oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, to), ctx.currentTime + duration);
     gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + 0.012);
+    const peak = kind === 'ui' ? 0.055 : 0.12;
+    gain.gain.exponentialRampToValueAtTime(peak * gameSettings.current.sfxVolume, ctx.currentTime + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
     oscillator.connect(gain).connect(ctx.destination);
     oscillator.start();
@@ -45,14 +53,17 @@ class AudioManager {
   syncMusic(): void {
     const ctx = this.context;
     if (!ctx || ctx.state !== 'running') return;
-    if (!gameSettings.current.musicEnabled) {
+    if (!gameSettings.current.musicEnabled || gameSettings.current.musicVolume <= 0) {
       this.stopMusic();
       return;
     }
-    if (this.musicNodes.length) return;
+    if (this.musicNodes.length) {
+      this.musicGain?.gain.setTargetAtTime(0.025 * gameSettings.current.musicVolume, ctx.currentTime, 0.08);
+      return;
+    }
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(0.025, ctx.currentTime + 1.2);
+    gain.gain.linearRampToValueAtTime(0.025 * gameSettings.current.musicVolume, ctx.currentTime + 1.2);
     gain.connect(ctx.destination);
     this.musicGain = gain;
     [110, 164.81, 220].forEach((frequency, index) => {
