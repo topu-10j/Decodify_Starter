@@ -8,20 +8,35 @@ import { Button } from '@/ui/Button';
 import { gameSettings } from '@/systems/GameSettings';
 import type { RunResult } from '@/types';
 
+interface RunStatsView {
+  levelId: string;
+  outcome: 'complete' | 'gameover';
+  deaths: number;
+  elapsedMs: number;
+  formattedElapsed: string;
+  score: number;
+  coins: number;
+  lives: number;
+  rank: 'S' | 'A' | 'B' | 'C';
+}
+
 /** End-of-level / game-over screen. */
 export class ResultScene extends Phaser.Scene {
-  private result!: RunResult;
+  private result!: RunResult & { stats?: RunStatsView };
 
   constructor() {
     super(SCENES.RESULT);
   }
 
-  create(data: RunResult): void {
+  create(data: RunResult & { stats?: RunStatsView }): void {
     this.result = data;
-    const complete = data.outcome === 'complete';
-    const level = getLevel(data.levelId);
-    const next = nextLevel(data.levelId);
-    const best = save.bestFor(data.levelId);
+    const stats = data.stats;
+    const levelId = stats?.levelId ?? data.levelId;
+    const outcome = stats?.outcome ?? data.outcome;
+    const complete = outcome === 'complete';
+    const level = getLevel(levelId);
+    const next = nextLevel(levelId);
+    const best = save.bestFor(levelId);
 
     const backdrop = this.add
       .rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, complete ? 0x10251c : 0x26141a, 0.92)
@@ -55,7 +70,7 @@ export class ResultScene extends Phaser.Scene {
     else heading.setScale(1);
 
     this.add
-      .text(GAME.WIDTH / 2, 172, level?.name ?? data.levelId, {
+      .text(GAME.WIDTH / 2, 172, level?.name ?? levelId, {
         fontFamily: GAME.FONT,
         fontSize: '20px',
         color: '#eaf3ff',
@@ -66,20 +81,21 @@ export class ResultScene extends Phaser.Scene {
     const elapsedSeconds = gameState.runStartedAt > 0
       ? Math.max(0, Math.floor((Date.now() - gameState.runStartedAt) / 1000))
       : 0;
-    const elapsed = `${String(Math.floor(elapsedSeconds / 60)).padStart(2, '0')}:${String(elapsedSeconds % 60).padStart(2, '0')}`;
+    const legacyElapsed = `${String(Math.floor(elapsedSeconds / 60)).padStart(2, '0')}:${String(elapsedSeconds % 60).padStart(2, '0')}`;
     const lines = [
-      `LEVEL ID          ${data.levelId}`,
-      `OUTCOME           ${data.outcome.toUpperCase()}`,
-      'RANK              UNAVAILABLE',
-      `SCORE             ${data.score}`,
-      `COINS             ${data.coins}`,
-      `DEATHS            ${gameState.deaths}`,
-      `ELAPSED           ${elapsed}`,
-      `LIVES             ${data.lives}`,
+      `LEVEL ID          ${levelId}`,
+      `OUTCOME           ${outcome.toUpperCase()}`,
+      `RANK              ${stats?.rank ?? 'UNAVAILABLE'}`,
+      `SCORE             ${stats?.score ?? data.score}`,
+      `COINS             ${stats?.coins ?? data.coins}`,
+      `DEATHS            ${stats?.deaths ?? gameState.deaths}`,
+      `ELAPSED           ${stats?.formattedElapsed ?? legacyElapsed}`,
+      `ELAPSED MS        ${stats?.elapsedMs ?? 'UNAVAILABLE'}`,
+      `LIVES             ${stats?.lives ?? data.lives}`,
     ];
 
     this.add
-      .text(      GAME.WIDTH / 2, 184, lines.join('\n'), {
+      .text(GAME.WIDTH / 2, 184, lines.join('\n'), {
         fontFamily: GAME.MONO,
         fontSize: '14px',
         color: '#dbe7ff',
@@ -153,8 +169,9 @@ export class ResultScene extends Phaser.Scene {
   }
 
   private retry(): void {
-    gameState.startRun(this.result.levelId);
-    this.scene.start(SCENES.GAME, { levelId: this.result.levelId });
+    const levelId = this.result.stats?.levelId ?? this.result.levelId;
+    gameState.startRun(levelId);
+    this.scene.start(SCENES.GAME, { levelId });
   }
 
   private toSelect(): void {

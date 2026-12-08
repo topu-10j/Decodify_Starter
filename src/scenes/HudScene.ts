@@ -6,6 +6,19 @@ import { getLevel } from '@/levels/worlds';
 import { gameState } from '@/systems/GameState';
 import { TouchControls } from '@/ui/TouchControls';
 
+interface HudIntegrationEvents {
+  'phase:changed': { phase: 'normal' | 'corrupted' };
+  'dash:changed': { ready: boolean; cooldownMs: number };
+  'ai:hint': { text: string; source: 'live' | 'offline' };
+}
+
+interface HudIntegrationBus {
+  on<K extends keyof HudIntegrationEvents>(
+    event: K,
+    handler: (payload: HudIntegrationEvents[K]) => void,
+  ): () => void;
+}
+
 /** Neon HUD overlay. It listens to the event bus and never touches game physics. */
 export class HudScene extends Phaser.Scene {
   private coinsText!: Phaser.GameObjects.Text;
@@ -16,6 +29,12 @@ export class HudScene extends Phaser.Scene {
   private touch?: TouchControls;
   private unsubscribers: Array<() => void> = [];
   private levelId = '';
+  private phaseText!: Phaser.GameObjects.Text;
+  private dashText!: Phaser.GameObjects.Text;
+  private hintPanel!: Phaser.GameObjects.Container;
+  private hintBadge!: Phaser.GameObjects.Text;
+  private hintText!: Phaser.GameObjects.Text;
+  private hintHideEvent?: Phaser.Time.TimerEvent;
   private toastHideEvent?: Phaser.Time.TimerEvent;
   private toastSequence = 0;
 
@@ -24,6 +43,9 @@ export class HudScene extends Phaser.Scene {
   }
 
   create(data: { levelId?: string }): void {
+    this.unsubscribers.splice(0).forEach((unsubscribe) => unsubscribe());
+    this.hintHideEvent?.remove(false);
+    this.hintHideEvent = undefined;
     this.levelId = data.levelId ?? gameState.currentLevelId;
     const level = getLevel(this.levelId);
     const depth = DEPTH.hud;
@@ -53,26 +75,29 @@ export class HudScene extends Phaser.Scene {
       fontFamily: GAME.MONO, fontSize: '9px', color: '#67e8f9', letterSpacing: 1,
     }).setOrigin(0.5, 0).setDepth(depth + 1).setScrollFactor(0);
 
-    this.add.text(12, 76, 'PHASE: NOT INTEGRATED', {
-      fontFamily: GAME.MONO, fontSize: '10px', color: '#fcd34d',
+    this.phaseText = this.add.text(12, 76, '', {
+      fontFamily: GAME.MONO, fontSize: '10px', color: '#22d3ee',
       backgroundColor: '#071426cc', padding: { x: 7, y: 4 },
     }).setOrigin(0, 0).setDepth(depth + 2).setScrollFactor(0);
-    this.add.text(GAME.WIDTH - 12, 76, 'DASH: NOT INTEGRATED', {
-      fontFamily: GAME.MONO, fontSize: '10px', color: '#fcd34d',
+    this.dashText = this.add.text(GAME.WIDTH - 12, 76, '', {
+      fontFamily: GAME.MONO, fontSize: '10px', color: '#22d3ee',
       backgroundColor: '#071426cc', padding: { x: 7, y: 4 },
     }).setOrigin(1, 0).setDepth(depth + 2).setScrollFactor(0);
+    this.updatePhase('normal');
+    this.updateDash(true, 0);
 
-    const hintPanel = this.add.container(18, GAME.HEIGHT - (coarsePointer ? 180 : 142)).setDepth(depth + 2).setScrollFactor(0);
-    const hintBg = this.add.rectangle(0, 0, 300, 46, 0x071426, 0.86).setOrigin(0, 0)
+    this.hintPanel = this.add.container(18, GAME.HEIGHT - (coarsePointer ? 204 : 166))
+      .setDepth(depth + 2).setScrollFactor(0);
+    const hintBg = this.add.rectangle(0, 0, 300, 68, 0x071426, 0.9).setOrigin(0, 0)
       .setStrokeStyle(1, 0x8b5cf6, 0.75);
-    const hintLabel = this.add.text(10, 6, 'NEXUS  ·  OFFLINE', {
+    this.hintBadge = this.add.text(10, 6, 'NEXUS  ·  PRESS H', {
       fontFamily: GAME.MONO, fontSize: '9px', color: '#c4b5fd', fontStyle: 'bold',
     });
-    const hintText = this.add.text(10, 20, level?.hint ?? 'No local hint available.', {
+    this.hintText = this.add.text(10, 22, 'Request a contextual hint.', {
       fontFamily: GAME.MONO, fontSize: '9px', color: '#e2e8f0',
-      wordWrap: { width: 278 },
+      wordWrap: { width: 278, useAdvancedWrap: true },
     });
-    hintPanel.add([hintBg, hintLabel, hintText]);
+    this.hintPanel.add([hintBg, this.hintBadge, this.hintText]);
 
     this.add.text(GAME.WIDTH - 190, 34, 'HP', {
       fontFamily: GAME.MONO, fontSize: '11px', fontStyle: 'bold', color: '#a7f3d0',
@@ -109,8 +134,13 @@ export class HudScene extends Phaser.Scene {
       bus.on('lives:changed', () => this.refreshStats()),
       bus.on('toast', ({ text }) => this.showToast(text)),
     );
+    const integrationBus = bus as unknown as HudIntegrationBus;
+    this.unsubscribers.push(
+      integrationBus.on('phase:changed', ({ phase }) => this.updatePhase(phase)),
+      integrationBus.on('dash:changed', ({ ready, cooldownMs }) => this.updateDash(ready, cooldownMs)),
+      integrationBus.on('ai:hint', (hint) => this.showHint(hint.text, hint.source)),
+    );
 
-    // The bundled level hint is available without network access; NEXUS marks it OFFLINE.
     if (coarsePointer) {
       this.touch = new TouchControls(this);
     }
@@ -118,6 +148,8 @@ export class HudScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       this.toastSequence += 1;
       this.toastHideEvent?.remove(false);
+      this.hintHideEvent?.remove(false);
+      this.hintHideEvent = undefined;
       this.unsubscribers.forEach((off) => off());
       this.unsubscribers = [];
       this.touch?.destroy();
@@ -133,6 +165,34 @@ export class HudScene extends Phaser.Scene {
       const active = index < gameState.lives;
       segment.setFillStyle(active ? 0x84cc16 : 0x263548, 1);
       segment.setStrokeStyle(1, active ? 0xd9f99d : 0x475569, 0.95);
+    });
+  }
+
+  private updatePhase(phase: 'normal' | 'corrupted'): void {
+    const normal = phase === 'normal';
+    this.phaseText.setText(`PHASE: ${normal ? 'NORMAL' : 'CORRUPTED'}`);
+    this.phaseText.setColor(normal ? '#22d3ee' : '#c084fc');
+  }
+
+  private updateDash(ready: boolean, cooldownMs: number): void {
+    if (ready) {
+      this.dashText.setText('DASH READY').setColor('#22d3ee');
+    } else if (cooldownMs === 0) {
+      this.dashText.setText('LAND TO RESET').setColor('#fcd34d');
+    } else {
+      this.dashText.setText('DASH RECHARGING').setColor('#c084fc');
+    }
+  }
+
+  private showHint(text: string, source: 'live' | 'offline'): void {
+    this.hintHideEvent?.remove(false);
+    this.hintHideEvent = undefined;
+    this.hintBadge.setText(`NEXUS  ·  ${source.toUpperCase()}`);
+    this.hintText.setText(text.slice(0, 160));
+    this.hintPanel.setVisible(true);
+    this.hintHideEvent = this.time.delayedCall(8000, () => {
+      this.hintPanel.setVisible(false);
+      this.hintHideEvent = undefined;
     });
   }
 
