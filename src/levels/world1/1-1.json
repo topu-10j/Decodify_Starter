@@ -13,7 +13,7 @@
     "^": "spike",
     "S": "spring"
   },
-  "hint": "Move with A / D or the arrow keys. Jump with Space. Land on enemies to stomp them.",
+  "hint": "Move with A / D or Arrow keys, jump with Space, press Q to Reality Shift between normal and corrupted platforms, and stomp walkers.",
   "map": [
     "................................................................",
     "................................................................",
@@ -30,24 +30,53 @@
     "..........................=====.................................",
     ".......................................................##.......",
     "...............................^^.................S....##.......",
-    "####################....################....####################",
-    "####################....################....####################"
+    "####################...#################...#####################",
+    "####################...#################...#####################"
   ],
   "objects": [
     {
+      "type": "npc.keeper",
+      "x": 3,
+      "y": 14,
+      "name": "BOOT-GUIDE",
+      "lines": [
+        "Welcome to Decodify.",
+        "Press Q to Reality Shift: cyan platforms are solid in Normal, violet in Corrupted."
+      ]
+    },
+    {
       "type": "coin",
-      "x": 4,
+      "x": 5,
       "y": 14
     },
     {
       "type": "coin",
-      "x": 6,
+      "x": 7,
       "y": 14
     },
     {
       "type": "coin",
-      "x": 8,
+      "x": 9,
       "y": 14
+    },
+    {
+      "type": "platform.phase",
+      "x": 16,
+      "y": 13,
+      "phase": "normal",
+      "widthTiles": 3
+    },
+    {
+      "type": "coin",
+      "x": 17,
+      "y": 12
+    },
+    {
+      "type": "platform.phase",
+      "x": 20,
+      "y": 12,
+      "phase": "corrupted",
+      "widthTiles": 3
     },
     {
       "type": "coin",
@@ -133,6 +162,11 @@
       "type": "coin",
       "x": 52,
       "y": 11
+    },
+    {
+      "type": "coin",
+      "x": 55,
+      "y": 12
     },
     {
       "type": "enemy.walker",

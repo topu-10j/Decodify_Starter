@@ -13,7 +13,7 @@
     "^": "spike",
     "S": "spring"
   },
-  "hint": "Springs launch you higher. Ride the moving platform over the gap.",
+  "hint": "Time your Q shifts with moving platforms and spikes; cyan is solid in Normal and violet in Corrupted.",
   "map": [
     "........................................................................",
     "........................................................................",
@@ -29,9 +29,9 @@
     "........................................................................",
     "..........====..........................................====............",
     "........................................................................",
-    "...................................S........^^..........................",
-    "######################......######################...###################",
-    "######################......######################...###################"
+    "..................................S.........^^..........................",
+    "######################....########################..####################",
+    "######################....########################..####################"
   ],
   "objects": [
     {
@@ -41,8 +41,8 @@
       "name": "Keeper",
       "lines": [
         "Welcome to the workshop!",
-        "Open src/content/index.ts to add your own rules.",
-        "The spring over there is very proud of itself."
+        "Use one-way ledges, moving platforms, and Q reality shifts to time your route.",
+        "That spring ahead launches you high—check for extra coins."
       ]
     },
     {
@@ -96,6 +96,18 @@
       "y": 9
     },
     {
+      "type": "platform.phase",
+      "x": 19,
+      "y": 11,
+      "phase": "corrupted",
+      "widthTiles": 3
+    },
+    {
+      "type": "coin",
+      "x": 20,
+      "y": 10
+    },
+    {
       "type": "coin",
       "x": 22,
       "y": 12
@@ -141,6 +153,13 @@
       "y": 10
     },
     {
+      "type": "platform.phase",
+      "x": 41,
+      "y": 12,
+      "phase": "normal",
+      "widthTiles": 3
+    },
+    {
       "type": "coin",
       "x": 46,
       "y": 14
@@ -154,6 +173,13 @@
       "type": "coin",
       "x": 48,
       "y": 14
+    },
+    {
+      "type": "platform.phase",
+      "x": 52,
+      "y": 12,
+      "phase": "corrupted",
+      "widthTiles": 3
     },
     {
       "type": "coin",
@@ -207,9 +233,9 @@
     },
     {
       "type": "platform.moving",
-      "x": 23,
+      "x": 22,
       "y": 13,
-      "dx": 5,
+      "dx": 4,
       "dy": 0,
       "speed": 90
     },

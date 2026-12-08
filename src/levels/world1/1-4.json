@@ -1,0 +1,113 @@
+{
+  "id": "1-4",
+  "world": 1,
+  "name": "Zero-Trust Vault",
+  "theme": "cave",
+  "playerStart": { "x": 2, "y": 11 },
+  "legend": {
+    "#": "solid",
+    "=": "oneway",
+    "^": "spike",
+    "S": "spring"
+  },
+  "map": [
+    "........................................................",
+    "........................................................",
+    "........................................................",
+    "........................................................",
+    "..............====......................................",
+    "..........................................====..........",
+    ".................................S......................",
+    "........................................................",
+    "......................====..............................",
+    "........................................................",
+    "........................................................",
+    "........................................................",
+    "##########..^^...########.....^.....####..^.....########",
+    "##########.......########...........####........########"
+  ],
+  "objects": [
+    {
+      "type": "npc.keeper",
+      "x": 4,
+      "y": 11,
+      "name": "VAULT-GUARD",
+      "lines": [
+        "Zero-Trust Vault engaged.",
+        "Use Q to switch realities and cross lasers during inactive intervals, not while active."
+      ]
+    },
+    {
+      "type": "platform.phase",
+      "x": 10,
+      "y": 10,
+      "phase": "corrupted",
+      "widthTiles": 2
+    },
+    {
+      "type": "platform.phase",
+      "x": 15,
+      "y": 9,
+      "phase": "normal",
+      "widthTiles": 3
+    },
+    {
+      "type": "hazard.laser",
+      "x": 18,
+      "y": 11,
+      "periodMs": 2500,
+      "activeMs": 850
+    },
+    { "type": "coin", "x": 15, "y": 3 },
+    { "type": "coin", "x": 16, "y": 3 },
+    { "type": "coin", "x": 23, "y": 7 },
+    {
+      "type": "platform.phase",
+      "x": 24,
+      "y": 10,
+      "phase": "corrupted",
+      "widthTiles": 3
+    },
+    {
+      "type": "platform.phase",
+      "x": 31,
+      "y": 9,
+      "phase": "normal",
+      "widthTiles": 2
+    },
+    {
+      "type": "hazard.laser",
+      "x": 36,
+      "y": 11,
+      "periodMs": 2600,
+      "activeMs": 850
+    },
+    {
+      "type": "platform.phase",
+      "x": 38,
+      "y": 10,
+      "phase": "corrupted",
+      "widthTiles": 3
+    },
+    { "type": "coin", "x": 43, "y": 4 },
+    {
+      "type": "platform.phase",
+      "x": 44,
+      "y": 9,
+      "phase": "normal",
+      "widthTiles": 3
+    },
+    {
+      "type": "hazard.laser",
+      "x": 49,
+      "y": 11,
+      "periodMs": 2700,
+      "activeMs": 800
+    },
+    { "type": "enemy.walker", "x": 20, "y": 11 },
+    { "type": "platform.moving", "x": 27, "y": 11, "dx": 3, "dy": 0, "speed": 95 },
+    { "type": "enemy.walker", "x": 47, "y": 11 },
+    { "type": "goal", "x": 53, "y": 11 }
+  ],
+  "hint": "Use Q to switch realities. Wait for lasers to become inactive, then cross or use Shift carefully."
+}
