@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { DEPTH } from '@/config/game';
+import { TEX } from '@/core/textures';
 import { TUNING } from '@/config/physics';
+import { DASH_SPEED, DashManager } from '@/systems/DashManager';
 import { input } from '@/systems/InputManager';
 import { approach } from '@/utils/math';
 import type { PlayerSpec } from '@/content/player';
@@ -38,6 +40,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private jumpCutDone = true;
   private invulnUntil = 0;
   private facing = 1;
+  private readonly dash = new DashManager();
+  private dashStateInitialized = false;
+  private nextDashTrailAt = 0;
+  private dashTrailImages = new Set<Phaser.GameObjects.Image>();
 
   constructor(scene: Phaser.Scene, x: number, y: number, spec: PlayerSpec) {
     super(scene, x, y, spec.texture, spec.anims.idle[0] ?? 0);
@@ -65,11 +71,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   override update(time: number, delta: number): void {
     if (this.dead) return;
 
+    if (!this.dashStateInitialized) {
+      this.dash.emitInitialState();
+      this.dashStateInitialized = true;
+    }
+
     const dt = Math.min(delta, 40) / 1000;
     const onGround = this.body.blocked.down;
+    this.dash.update(time, onGround);
 
     // Terminal velocity is enforced here so the tuning panel can change it.
-    this.body.setMaxVelocity(TUNING.maxRun * 2.2, TUNING.maxFall);
+    this.body.setMaxVelocity(Math.max(TUNING.maxRun * 2.2, DASH_SPEED), TUNING.maxFall);
 
     // --- coyote time + jump buffer -------------------------------------
     this.coyote = onGround ? TUNING.coyoteMs : Math.max(0, this.coyote - delta);
@@ -78,13 +90,27 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     // --- horizontal movement -------------------------------------------
     const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    const target = dir * TUNING.maxRun;
-    const accel = onGround ? (dir !== 0 ? TUNING.runAccel : TUNING.runDecel) : TUNING.airAccel;
-    this.body.setVelocityX(approach(this.body.velocity.x, target, accel * dt));
-
     if (dir !== 0) {
       this.facing = dir;
       this.setFlipX(dir < 0);
+    }
+
+    if (input.consumeDash()) {
+      const direction = dir || this.facing;
+      if (this.dash.tryStart(time, onGround, direction)) {
+        this.facing = direction;
+        this.setFlipX(direction < 0);
+        this.nextDashTrailAt = time;
+      }
+    }
+
+    if (this.dash.isDashing(time)) {
+      this.body.setVelocityX(this.dash.dashDirection * DASH_SPEED);
+      if (time >= this.nextDashTrailAt) this.emitDashTrail(time);
+    } else {
+      const target = dir * TUNING.maxRun;
+      const accel = onGround ? (dir !== 0 ? TUNING.runAccel : TUNING.runDecel) : TUNING.airAccel;
+      this.body.setVelocityX(approach(this.body.velocity.x, target, accel * dt));
     }
 
     // --- jump ------------------------------------------------------------
@@ -144,12 +170,19 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.jumpCutDone = false;
   }
 
+  resetDash(): void {
+    this.dash.reset();
+    this.clearDashTrail();
+  }
+
   /**
    * Take a hit. Returns false when still invulnerable (nothing happened).
    */
   hurt(fromX: number, time: number): boolean {
     if (this.dead || this.isInvulnerable(time)) return false;
 
+    this.dash.cancelActive();
+    this.clearDashTrail();
     this.invulnUntil = time + TUNING.invulnMs;
     const away = this.x < fromX ? -1 : 1;
     this.body.setVelocity(away * TUNING.knockbackX, -TUNING.knockbackY);
@@ -164,6 +197,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   kill(): void {
     if (this.dead) return;
     this.dead = true;
+    this.resetDash();
     this.body.checkCollision.none = true;
     this.body.setVelocity(0, -260);
     this.body.setAllowGravity(true);
@@ -176,5 +210,35 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       duration: 550,
       delay: 120,
     });
+  }
+
+  private emitDashTrail(time: number): void {
+    this.nextDashTrailAt = time + 28;
+    const ghost = this.scene.add
+      .image(this.x - this.dash.dashDirection * 10, this.y, TEX.particle)
+      .setDepth(DEPTH.player - 1)
+      .setTint(0x43e8ff)
+      .setAlpha(0.7)
+      .setScale(1.2);
+    this.dashTrailImages.add(ghost);
+
+    this.scene.tweens.add({
+      targets: ghost,
+      alpha: 0,
+      scale: 0.15,
+      duration: 140,
+      onComplete: () => {
+        this.dashTrailImages.delete(ghost);
+        ghost.destroy();
+      },
+    });
+  }
+
+  private clearDashTrail(): void {
+    for (const ghost of this.dashTrailImages) {
+      this.scene.tweens.killTweensOf(ghost);
+      ghost.destroy();
+    }
+    this.dashTrailImages.clear();
   }
 }

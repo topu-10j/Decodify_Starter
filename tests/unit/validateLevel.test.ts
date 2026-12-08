@@ -41,6 +41,30 @@ describe('validateLevel', () => {
     expect(errors.join('\n')).toContain('no `goal`');
   });
 
+  it('accepts laser timing with a warning and inactive interval', () => {
+    const { errors } = validateLevel(
+      level({
+        objects: [
+          { type: 'goal', x: 3, y: 2 },
+          { type: 'hazard.laser', x: 2, y: 2, periodMs: 2400, activeMs: 900 },
+        ],
+      }),
+    );
+    expect(errors).toEqual([]);
+  });
+
+  it('rejects laser timing that cannot provide all three states', () => {
+    const { errors } = validateLevel(
+      level({
+        objects: [
+          { type: 'goal', x: 3, y: 2 },
+          { type: 'hazard.laser', x: 2, y: 2, periodMs: 1250, activeMs: 900 },
+        ],
+      }),
+    );
+    expect(errors.join('\n')).toContain('warning and inactive states');
+  });
+
   it('rejects an unknown tile kind', () => {
     const { errors } = validateLevel(level({ legend: { '#': 'lava' } }));
     expect(errors.join('\n')).toContain('unknown tile kind');

@@ -1,5 +1,6 @@
 import { EMPTY_CHARS, TILE_KINDS, kindForChar } from '../data/legend';
 import type { LevelDef, SpawnSpec, TileKind } from '../types';
+import { validateLaserConfig } from './laserCycle';
 
 export interface ValidationResult {
   errors: string[];
@@ -125,6 +126,12 @@ export function validateLevel(raw: unknown, source = '<level>'): ValidationResul
       if (typeof object.type !== 'string' || object.type.trim() === '') {
         fail(`objects[${index}] needs a string \`type\``);
         return;
+      }
+      if (object.type === 'hazard.laser') {
+        const laser = validateLaserConfig(object.periodMs, object.activeMs);
+        if (!laser.valid) {
+          fail(`objects[${index}] (hazard.laser) ${laser.message}`);
+        }
       }
       if (!isFiniteNumber(object.x) || !isFiniteNumber(object.y)) {
         fail(`objects[${index}] (${object.type}) needs numeric \`x\` and \`y\``);

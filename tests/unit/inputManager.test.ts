@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InputManager } from '@/systems/InputManager';
 
-describe('InputManager phase input', () => {
+describe('InputManager ability input', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('queues one phase action per key press and clears stale input', () => {
+  it('queues one phase or dash action per key press and prevents pause leakage', () => {
     const listeners = new Map<string, EventListener>();
     const fakeWindow = {
       addEventListener: vi.fn((type: string, listener: EventListener) => {
@@ -18,27 +18,46 @@ describe('InputManager phase input', () => {
     const dispatch = (type: string, event: Partial<KeyboardEvent>) => {
       listeners.get(type)?.(event as Event);
     };
-    const keyEvent = (repeat: boolean) => ({
-      code: 'KeyQ',
+    const keyEvent = (code: string, repeat = false) => ({
+      code,
       repeat,
       preventDefault: vi.fn(),
     });
 
-    const firstPress = keyEvent(false);
+    const firstPress = keyEvent('KeyQ');
     dispatch('keydown', firstPress);
     expect(firstPress.preventDefault).not.toHaveBeenCalled();
     expect(manager.consumePhase()).toBe(true);
-    dispatch('keydown', keyEvent(true));
+    dispatch('keydown', keyEvent('KeyQ', true));
     expect(manager.consumePhase()).toBe(false);
 
-    dispatch('keyup', keyEvent(false));
-    dispatch('keydown', keyEvent(false));
+    const firstDash = keyEvent('ShiftLeft');
+    dispatch('keydown', firstDash);
+    expect(firstDash.preventDefault).toHaveBeenCalledOnce();
+    expect(manager.consumeDash()).toBe(true);
+    dispatch('keydown', keyEvent('ShiftLeft', true));
+    expect(manager.consumeDash()).toBe(false);
+
+    dispatch('keyup', keyEvent('ShiftLeft'));
+    dispatch('keydown', keyEvent('ShiftLeft'));
     manager.clearTransient();
-    expect(manager.consumePhase()).toBe(false);
+    expect(manager.consumeDash()).toBe(false);
 
-    dispatch('keydown', keyEvent(false));
+    manager.setGameplayActionsEnabled(false);
+    dispatch('keydown', keyEvent('KeyQ'));
+    dispatch('keydown', keyEvent('ShiftRight'));
+    expect(manager.consumePhase()).toBe(false);
+    expect(manager.consumeDash()).toBe(false);
+
+    manager.setGameplayActionsEnabled(true);
+    expect(manager.consumePhase()).toBe(false);
+    expect(manager.consumeDash()).toBe(false);
+
+    dispatch('keydown', keyEvent('KeyQ'));
+    dispatch('keydown', keyEvent('ShiftLeft'));
     dispatch('blur', {});
     expect(manager.consumePhase()).toBe(false);
+    expect(manager.consumeDash()).toBe(false);
     manager.destroy();
   });
 });

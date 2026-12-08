@@ -1,10 +1,12 @@
 import { registerEntity } from '@/core/Registry';
 import { Coin } from '@/entities/Coin';
 import { Goal } from '@/entities/Goal';
+import { LaserTrap } from '@/entities/LaserTrap';
 import { MovingPlatform } from '@/entities/MovingPlatform';
 import { Npc } from '@/entities/Npc';
 import { PhasePlatform } from '@/entities/PhasePlatform';
 import { Walker } from '@/entities/enemies/Walker';
+import { validateLaserConfig } from '@/utils/laserCycle';
 
 /**
  * ┌──────────────────────────────────────────────────────────────────┐
@@ -27,6 +29,12 @@ registerEntity('coin', (scene, spec) => new Coin(scene, spec.x, spec.y));
 registerEntity('enemy.walker', (scene, spec) => new Walker(scene, spec.x, spec.y));
 
 registerEntity('goal', (scene, spec) => new Goal(scene, spec.x, spec.y));
+
+registerEntity('hazard.laser', (scene, spec) => {
+  const validation = validateLaserConfig(spec.periodMs, spec.activeMs);
+  if (!validation.valid) throw new TypeError(`hazard.laser ${validation.message}`);
+  return new LaserTrap(scene, spec.x, spec.y, validation.config);
+});
 
 registerEntity('platform.moving', (scene, spec) => {
   return new MovingPlatform(scene, spec.x, spec.y, {
