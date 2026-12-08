@@ -1,0 +1,83 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resetHintState, type HintResult, type LevelFacts, type PlayerSnapshot } from '@/ai/nexus';
+import { HintCoordinator } from '@/systems/HintCoordinator';
+
+const snapshot: PlayerSnapshot = {
+  levelId: '1-1',
+  phase: 'normal',
+  lives: 3,
+  coins: 0,
+  score: 0,
+  deaths: 0,
+  elapsedMs: 1200,
+  dashReady: true,
+  xTile: 12.5,
+  yTile: 8.5,
+  zoneId: 'bridge',
+};
+
+const facts: LevelFacts = {
+  levelId: '1-1',
+  zones: [{ zoneId: 'bridge', hint: 'The bridge is ahead.' }],
+  defaultHint: 'Look around before moving on.',
+};
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+afterEach(() => {
+  resetHintState();
+});
+
+describe('HintCoordinator', () => {
+  it('publishes offline feedback immediately without requesting live AI when disabled', () => {
+    const publish = vi.fn();
+    const fetchHint = vi.fn();
+    const coordinator = new HintCoordinator(publish, fetchHint);
+
+    expect(coordinator.request(snapshot, facts, false)).toBe(true);
+    expect(publish).toHaveBeenCalledWith({
+      text: 'The bridge is ahead.',
+      source: 'offline',
+    });
+    expect(fetchHint).not.toHaveBeenCalled();
+  });
+
+  it('prevents duplicate live requests while one is pending and publishes the live result', async () => {
+    const pending = deferred<HintResult>();
+    const publish = vi.fn();
+    const fetchHint = vi.fn(() => pending.promise);
+    const coordinator = new HintCoordinator(publish, fetchHint);
+
+    coordinator.request(snapshot, facts, true);
+    expect(publish).toHaveBeenCalledWith({ text: 'The bridge is ahead.', source: 'offline' });
+    expect(coordinator.request(snapshot, facts, true)).toBe(false);
+    expect(fetchHint).toHaveBeenCalledOnce();
+
+    pending.resolve({ text: 'Watch the bridge.', source: 'live' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(publish).toHaveBeenLastCalledWith({ text: 'Watch the bridge.', source: 'live' });
+  });
+
+  it('discards a response invalidated by death, restart, or scene shutdown', async () => {
+    const pending = deferred<HintResult>();
+    const publish = vi.fn();
+    const coordinator = new HintCoordinator(publish, () => pending.promise);
+
+    coordinator.request(snapshot, facts, true);
+    coordinator.invalidate();
+    pending.resolve({ text: 'Stale advice.', source: 'live' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledWith({ text: 'The bridge is ahead.', source: 'offline' });
+  });
+});

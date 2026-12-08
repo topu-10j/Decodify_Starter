@@ -1,4 +1,5 @@
 import { bus } from '@/core/EventBus';
+import { runAnalytics } from '@/systems/RunAnalytics';
 
 /**
  * Run state that must survive a scene restart: lives, coins, score.
@@ -19,6 +20,7 @@ class GameState {
     this.lives = 3;
     this.coins = 0;
     this.score = 0;
+    runAnalytics.reset();
     this.startLevel(levelId);
   }
 
@@ -53,6 +55,7 @@ class GameState {
     this.score = 0;
     this.levelCoins = 0;
     this.currentLevelId = '';
+    runAnalytics.reset();
   }
 }
 

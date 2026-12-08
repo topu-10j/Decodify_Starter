@@ -64,6 +64,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return this.facing;
   }
 
+  get dashReady(): boolean {
+    return this.dash.ready;
+  }
+
   isInvulnerable(time: number): boolean {
     return time < this.invulnUntil;
   }

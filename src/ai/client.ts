@@ -37,16 +37,22 @@ interface ChatCompletion {
   choices?: Array<{ message?: { content?: string } }>;
 }
 
-function env(key: string): string | undefined {
-  const value: unknown = import.meta.env?.[key];
-  return typeof value === 'string' && value.length > 0 ? value : undefined;
-}
-
 export function aiConfig(): AiConfig {
   return {
-    baseUrl: env('VITE_AI_BASE_URL') ?? DEFAULT_BASE_URL,
-    apiKey: env('VITE_AI_API_KEY') ?? '',
-    model: env('VITE_AI_MODEL') ?? DEFAULT_MODEL,
+    baseUrl:
+      typeof import.meta.env.VITE_AI_BASE_URL === 'string' && import.meta.env.VITE_AI_BASE_URL
+        ? import.meta.env.VITE_AI_BASE_URL
+        : DEFAULT_BASE_URL,
+    apiKey:
+      import.meta.env.DEV &&
+      typeof import.meta.env.VITE_AI_API_KEY === 'string' &&
+      import.meta.env.VITE_AI_API_KEY
+        ? import.meta.env.VITE_AI_API_KEY
+        : '',
+    model:
+      typeof import.meta.env.VITE_AI_MODEL === 'string' && import.meta.env.VITE_AI_MODEL
+        ? import.meta.env.VITE_AI_MODEL
+        : DEFAULT_MODEL,
   };
 }
 

@@ -67,4 +67,22 @@ describe('PhaseManager', () => {
     expect(normal.setSolid).toHaveBeenLastCalledWith(true);
     expect(corrupted.setSolid).toHaveBeenLastCalledWith(false);
   });
+
+  it('throttles feedback when occupied space blocks a shift', () => {
+    const player = { body: { x: 40, y: 50, width: 20, height: 24 } };
+    const corrupted = platform('corrupted', 50, 60);
+    const manager = new PhaseManager(player, [corrupted]);
+    const toast = vi.fn();
+    bus.on('toast', toast);
+
+    expect(manager.tryToggle(0)).toBe(false);
+    expect(manager.tryToggle(999)).toBe(false);
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith({
+      text: 'REALITY SHIFT BLOCKED: OCCUPIED SPACE',
+    });
+
+    expect(manager.tryToggle(1_000)).toBe(false);
+    expect(toast).toHaveBeenCalledTimes(2);
+  });
 });

@@ -5,6 +5,8 @@ import { resolveTheme } from '@/config/theme';
 import { createBackground } from '@/core/background';
 import { bus } from '@/core/EventBus';
 import { TEX } from '@/core/textures';
+import { getLevelFacts } from '@/ai/levelFacts';
+import type { PlayerSnapshot } from '@/ai/nexus';
 import { createPlayer } from '@/content/player';
 import type { Coin } from '@/entities/Coin';
 import type { Enemy } from '@/entities/Enemy';
@@ -15,12 +17,15 @@ import type { Player } from '@/entities/Player';
 import type { Spring } from '@/entities/Spring';
 import { getLevel, nextLevel } from '@/levels/worlds';
 import { gameState } from '@/systems/GameState';
+import { HintCoordinator } from '@/systems/HintCoordinator';
+import { liveHintsAllowed } from '@/systems/HintPolicy';
 import { input } from '@/systems/InputManager';
 import { LevelManager } from '@/systems/LevelManager';
 import { PhaseManager } from '@/systems/PhaseManager';
+import { runAnalytics, summarizeRun } from '@/systems/RunAnalytics';
 import { save } from '@/systems/SaveManager';
 import { TuningPanel } from '@/ui/TuningPanel';
-import type { LevelDef, RunResult } from '@/types';
+import type { LevelDef, RunResult, RunStatsPayload } from '@/types';
 
 export interface WorldGroups {
   coins: Phaser.Physics.Arcade.Group;
@@ -52,8 +57,18 @@ export class GameScene extends Phaser.Scene {
 
   private finished = false;
   private dying = false;
+  private gameOverPending = false;
+  private gameOverEmitted = false;
+  private resultStarted = false;
+  private scenePaused = false;
   private tuning?: TuningPanel;
   private hazardsOverlap?: Phaser.Physics.Arcade.Collider;
+  private readonly hintCoordinator = new HintCoordinator((result) => {
+    bus.emit('ai:hint', result);
+    bus.emit('toast', {
+      text: `${result.source === 'live' ? 'AI' : 'OFFLINE'} HINT: ${result.text}`,
+    });
+  });
   /** Last-seen platform positions, so we can compute their per-frame motion. */
   private platformPrev = new Map<MovingPlatform, { x: number; y: number }>();
 
@@ -72,8 +87,14 @@ export class GameScene extends Phaser.Scene {
     this.levelDef = def;
     this.finished = false;
     this.dying = false;
+    this.gameOverPending = false;
+    this.gameOverEmitted = false;
+    this.resultStarted = false;
+    this.scenePaused = false;
     this.platformPrev.clear();
+    this.hintCoordinator.invalidate(true);
     gameState.startLevel(def.id);
+    runAnalytics.resume(performance.now());
     input.setGameplayActionsEnabled(true);
     input.clearTransient();
     this.events.on(Phaser.Scenes.Events.PAUSE, this.onScenePause);
@@ -125,8 +146,11 @@ export class GameScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       this.phaseManager.reset();
       this.player.resetDash();
+      runAnalytics.pause(performance.now());
+      this.hintCoordinator.invalidate(true);
       this.hazardsOverlap?.world?.removeCollider(this.hazardsOverlap);
       this.hazardsOverlap = undefined;
+      this.input.keyboard?.off('keydown-H', this.onHintKey);
       this.events.off(Phaser.Scenes.Events.PAUSE, this.onScenePause);
       this.events.off(Phaser.Scenes.Events.RESUME, this.onSceneResume);
       input.setGameplayActionsEnabled(true);
@@ -204,8 +228,9 @@ export class GameScene extends Phaser.Scene {
   private bindKeys(): void {
     this.input.keyboard?.on('keydown-ESC', () => this.pauseGame());
     this.input.keyboard?.on('keydown-P', () => this.pauseGame());
+    this.input.keyboard?.on('keydown-H', this.onHintKey);
     this.input.keyboard?.on('keydown-R', () => {
-      if (!this.finished) {
+      if (!this.finished && !this.dying && gameState.lives > 0) {
         this.phaseManager.reset();
         this.player.resetDash();
         input.clearTransient();
@@ -221,12 +246,14 @@ export class GameScene extends Phaser.Scene {
   /* ------------------------------------------------------- interaction */
 
   private handleCoin(coin: Coin): void {
+    if (this.finished || this.dying) return;
     if (!coin.collect()) return;
     gameState.addCoin();
     this.burst(coin.x, coin.y, 0xffd166, 6);
   }
 
   private handleEnemy(enemy: Enemy): void {
+    if (this.finished || this.dying) return;
     if (!enemy.alive) return;
 
     const player = this.player;
@@ -243,10 +270,11 @@ export class GameScene extends Phaser.Scene {
 
     if (!player.hurt(enemy.x, this.time.now)) return;
     this.burst(player.x, player.y, 0xff6b6b, 5);
-    if (!gameState.loseLife()) this.gameOver();
+    if (!this.recordLifeLoss()) this.gameOver();
   }
 
   private handleSpring(spring: Spring): void {
+    if (this.finished || this.dying) return;
     const player = this.player;
     // Only launch when not already travelling upward: avoids re-triggering.
     if (player.body.velocity.y < -50 || !spring.canTrigger()) return;
@@ -260,12 +288,15 @@ export class GameScene extends Phaser.Scene {
   private killPlayer(): void {
     if (this.dying || this.finished) return;
     this.dying = true;
+    this.hintCoordinator.invalidate();
 
     this.player.kill();
     this.phaseManager.reset();
-    const alive = gameState.loseLife();
+    const alive = this.recordLifeLoss();
+    runAnalytics.pause(performance.now());
     this.cameras.main.shake(140, 0.009);
 
+    if (!alive) this.scene.stop(SCENES.HUD);
     this.time.delayedCall(780, () => {
       if (alive) this.scene.restart({ levelId: this.levelDef.id });
       else this.gameOver();
@@ -273,15 +304,36 @@ export class GameScene extends Phaser.Scene {
   }
 
   private gameOver(): void {
-    if (this.finished) return;
+    if (this.finished || this.gameOverPending || this.resultStarted) return;
+    this.gameOverPending = true;
+    this.finished = true;
+    this.dying = true;
+    this.hintCoordinator.invalidate();
+    runAnalytics.pause(performance.now());
+
+    if (!this.player.dead) this.player.kill();
     this.player.resetDash();
+    this.player.body.enable = false;
     this.phaseManager.reset();
+    this.scene.stop(SCENES.HUD);
+
+    if (!this.gameOverEmitted) {
+      this.gameOverEmitted = true;
+      bus.emit('game:over', {
+        levelId: this.levelDef.id,
+        coins: gameState.coins,
+        score: gameState.score,
+      });
+    }
+
     this.time.delayedCall(120, () => this.finishRun('gameover'));
   }
 
   private completeLevel(): void {
-    if (this.finished || this.dying) return;
+    if (this.finished || this.dying || this.gameOverPending) return;
     this.finished = true;
+    this.hintCoordinator.invalidate();
+    runAnalytics.pause(performance.now());
 
     this.player.body.setVelocity(0, 0);
     this.player.body.enable = false;
@@ -310,8 +362,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   private finishRun(outcome: RunResult['outcome']): void {
-    if (this.finished && outcome === 'gameover') return;
+    if (this.resultStarted) return;
+    this.resultStarted = true;
     this.finished = true;
+    this.hintCoordinator.invalidate();
+    runAnalytics.pause(performance.now());
+
+    const stats = this.buildRunStats(outcome);
+    bus.emit('run:stats', stats);
 
     const result: RunResult = {
       outcome,
@@ -319,6 +377,7 @@ export class GameScene extends Phaser.Scene {
       coins: gameState.coins,
       score: gameState.score,
       lives: outcome === 'gameover' ? 0 : gameState.lives,
+      stats,
     };
 
     this.player.resetDash();
@@ -334,12 +393,95 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onScenePause = (): void => {
+    this.scenePaused = true;
     input.setGameplayActionsEnabled(false);
+    runAnalytics.pause(performance.now());
   };
 
   private onSceneResume = (): void => {
+    this.scenePaused = false;
     input.setGameplayActionsEnabled(true);
+    runAnalytics.resume(performance.now());
   };
+
+  private onHintKey = (event: KeyboardEvent): void => {
+    if (event.repeat || this.scenePaused || this.finished || this.dying) return;
+    this.requestContextualHint();
+  };
+
+  private requestContextualHint(): void {
+    const facts = getLevelFacts(this.levelDef.id);
+    const tileSize = this.levelDef.tileSize ?? GAME.TILE_SIZE;
+    const xTile = this.player.x / tileSize;
+    const yTile = this.player.y / tileSize;
+    const zone = facts.zones.find(
+      (candidate) =>
+        (candidate.xMin !== undefined || candidate.xMax !== undefined) &&
+        (candidate.xMin === undefined || xTile >= candidate.xMin) &&
+        (candidate.xMax === undefined || xTile <= candidate.xMax),
+    );
+    const stats = runAnalytics.snapshot(performance.now(), gameState.score, gameState.coins);
+    const snapshot: PlayerSnapshot = {
+      levelId: this.levelDef.id,
+      phase: this.phaseManager.phase,
+      lives: gameState.lives,
+      coins: gameState.coins,
+      score: gameState.score,
+      deaths: stats.deaths,
+      elapsedMs: stats.elapsedMs,
+      dashReady: this.player.dashReady,
+      xTile,
+      yTile,
+      ...(zone ? { zoneId: zone.zoneId } : {}),
+    };
+
+    this.hintCoordinator.request(snapshot, facts, this.liveHintGatewayEnabled());
+  }
+
+  private liveHintGatewayEnabled(): boolean {
+    return liveHintsAllowed({
+      development: import.meta.env.DEV,
+      secureGatewayEnabled: import.meta.env.VITE_AI_SECURE_GATEWAY === 'true',
+      gatewayBaseUrl: import.meta.env.VITE_AI_BASE_URL,
+    });
+  }
+
+  private currentZoneId(): string | undefined {
+    const facts = getLevelFacts(this.levelDef.id);
+    const xTile = this.player.x / (this.levelDef.tileSize ?? GAME.TILE_SIZE);
+    return facts.zones.find(
+      (candidate) =>
+        (candidate.xMin !== undefined || candidate.xMax !== undefined) &&
+        (candidate.xMin === undefined || xTile >= candidate.xMin) &&
+        (candidate.xMax === undefined || xTile <= candidate.xMax),
+    )?.zoneId;
+  }
+
+  private recordLifeLoss(): boolean {
+    const lives = gameState.loseLife();
+    const deaths = runAnalytics.recordDeath();
+    this.hintCoordinator.invalidate();
+    const zoneId = this.currentZoneId();
+    bus.emit('player:died', {
+      levelId: this.levelDef.id,
+      deaths,
+      lives: gameState.lives,
+      ...(zoneId ? { zoneId } : {}),
+    });
+    return lives;
+  }
+
+  private buildRunStats(outcome: RunResult['outcome']): RunStatsPayload {
+    const summary = summarizeRun(
+      runAnalytics.snapshot(performance.now(), gameState.score, gameState.coins),
+    );
+    return {
+      levelId: this.levelDef.id,
+      outcome,
+      ...summary,
+      lives: gameState.lives,
+    };
+  }
 
   /* -------------------------------------------------------- platform ride */
 

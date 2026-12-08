@@ -1,8 +1,8 @@
 # Nexus integration handoff
 
 This note is for Person 1 (game/event integration) and Person 3 (hint UI).
-Nexus is a framework-free hint seam in `src/ai/nexus.ts`; this document does
-not imply it has already been wired into a scene.
+Nexus is a framework-free hint seam in `src/ai/nexus.ts`, integrated into the
+game scene through `HintCoordinator`.
 
 ## Current exports
 
@@ -16,12 +16,9 @@ import type { HintResult, LevelFacts, PlayerSnapshot } from '@/ai/nexus';
 The current signatures are:
 
 ```ts
-export function getOfflineHint(snapshot: PlayerSnapshot, facts: LevelFacts): string
-export function resetHintState(): void
-export async function requestHint(
-  snapshot: PlayerSnapshot,
-  facts: LevelFacts,
-): Promise<HintResult>
+export function getOfflineHint(snapshot: PlayerSnapshot, facts: LevelFacts): string;
+export function resetHintState(): void;
+export async function requestHint(snapshot: PlayerSnapshot, facts: LevelFacts): Promise<HintResult>;
 ```
 
 Types:
@@ -43,7 +40,7 @@ export interface PlayerSnapshot {
 
 export interface LevelFacts {
   levelId: string;
-  zones: { zoneId: string; hint: string }[];
+  zones: { zoneId: string; hint: string; xMin?: number; xMax?: number }[];
   defaultHint: string;
 }
 
@@ -57,16 +54,11 @@ export interface HintResult {
 
 ## Build a snapshot
 
-The existing singleton in `src/systems/GameState.ts` supplies `currentLevelId`,
-`lives`, `coins`, and `score`. It does not currently track deaths, elapsed
-time, phase, dash readiness, player position, or zones. Person 1 should own
-those additional values in the integration layer; keep the death counter
-outside a restarting scene if it should survive a player restart.
-
-The current `Player` has world-space `x` and `y`, but no dash state. The
-current level type allows an optional `tileSize`; otherwise the game uses
-`GAME.TILE_SIZE`. The following is an integration sketch: replace the
-placeholder values with the state providers Person 1/Person 2 establish.
+The snapshot uses `GameState` for level, lives, coins, and score; `PhaseManager`
+for reality; `Player.dashReady` for the actual dash state; and `RunAnalytics`
+for deaths and active elapsed time. `xTile` and `yTile` are player world
+coordinates divided by the current level tile size (or `GAME.TILE_SIZE`).
+`zoneId` is selected from the current level's authored `xMin`/`xMax` facts.
 
 ```ts
 import { GAME } from '@/config/game';
@@ -76,76 +68,81 @@ import type { PlayerSnapshot } from '@/ai/nexus';
 const tileSize = levelDef.tileSize ?? GAME.TILE_SIZE;
 const snapshot: PlayerSnapshot = {
   levelId: gameState.currentLevelId,
-  phase: currentPhase ?? 'normal',
+  phase: phaseManager.phase,
   lives: gameState.lives,
   coins: gameState.coins,
   score: gameState.score,
-  deaths: deathsThisRun,
-  elapsedMs: Math.max(0, performance.now() - runStartedAt),
-  dashReady: dashState ? dashState.ready : false,
+  deaths: runAnalytics.deaths,
+  elapsedMs: runAnalytics.elapsedMs(performance.now()),
+  dashReady: player.dashReady,
   xTile: player.x / tileSize,
   yTile: player.y / tileSize,
   zoneId: zoneIdAtPlayer,
 };
 ```
 
-`currentPhase`, `deathsThisRun`, `runStartedAt`, `dashState`, and
-`zoneIdAtPlayer` are placeholders, not existing exports. The base `Player`
-does not implement dash; do not describe dash as an available mechanic until
-one is implemented. Use `phase: 'normal'` until the game has a real phase
-source. `zoneIdAtPlayer` must match one of the `LevelFacts.zones` IDs.
+Every snapshot field is sourced from the live game state. `zoneIdAtPlayer`,
+when present, matches an ID from `LevelFacts.zones`.
 
 ## Events to hook
 
 The existing typed bus events in `src/types.ts` are:
 
-| Event | Existing payload | Integration use |
-| --- | --- | --- |
-| `coins:changed` | `{ coins: number }` | Refresh the snapshot's run coin count. |
-| `lives:changed` | `{ lives: number }` | Refresh remaining lives; useful for low-life hints. |
-| `score:changed` | `{ score: number }` | Refresh score for the snapshot/result UI. |
-| `level:started` | `{ levelId: string; name: string; hint?: string; lives: number; coins: number; score: number }` | Set the level context and elapsed-time origin; reset hint state on restart or level entry. |
-| `level:complete` | `{ levelId: string; coins: number; score: number; lives: number }` | Stop hint prompts and optionally show final analytics. |
-| `game:over` | `{ levelId: string; coins: number; score: number }` | Declared in `GameEvents`, but the current game does not emit it yet. Person 1 should wire it at game over if consumers need this notification. |
-| `toast` | `{ text: string }` | Existing short-message channel; do not use it as a substitute for the typed AI hint payload. |
+| Event            | Payload                                                                                         | Integration use                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `coins:changed`  | `{ coins: number }`                                                                             | Refresh the snapshot's run coin count.                                   |
+| `lives:changed`  | `{ lives: number }`                                                                             | Refresh remaining lives; useful for low-life hints.                      |
+| `score:changed`  | `{ score: number }`                                                                             | Refresh score for the snapshot/result UI.                                |
+| `level:started`  | `{ levelId: string; name: string; hint?: string; lives: number; coins: number; score: number }` | Set the level context.                                                   |
+| `level:complete` | `{ levelId: string; coins: number; score: number; lives: number }`                              | Stop hint prompts on completion.                                         |
+| `game:over`      | `{ levelId: string; coins: number; score: number }`                                             | Emitted once after the final life is lost.                               |
+| `ai:hint`        | `{ text: string; source: 'live' \| 'offline' }`                                                 | Immediate authored hint, followed by valid live text when available.     |
+| `player:died`    | `{ levelId: string; deaths: number; lives: number; zoneId?: string }`                           | Emitted once per life loss; `deaths` matches the snapshot counter.       |
+| `run:stats`      | See the final run payload below.                                                                | Emitted once before the result scene; also passed as `RunResult.stats`.  |
+| `toast`          | `{ text: string }`                                                                              | Existing temporary feedback channel; not a replacement for typed events. |
 
-Person 1 must add these event contracts to the shared event type and emit
-them at the appropriate gameplay sites:
+The final `run:stats` payload is:
 
 ```ts
-'ai:hint': { text: string; source: 'live' | 'offline' };
-'player:died': { levelId: string; deaths: number; lives: number; zoneId?: string };
+{
+  levelId: string;
+  outcome: 'complete' | 'gameover';
+  deaths: number;
+  elapsedMs: number;
+  formattedElapsed: string; // mm:ss.t
+  score: number;
+  coins: number;
+  lives: number;
+  rank: 'S' | 'A' | 'B' | 'C';
+}
 ```
 
-Emit `player:died` once for each life-losing death/hit that should count toward
-the run's death total, not once per animation frame. Keep `deaths` consistent
-with the counter used to build `PlayerSnapshot`.
+Elapsed time counts active gameplay only. Pause menus, death delays, and
+results are excluded. Starting a new run resets analytics; death-triggered
+scene restarts and level transitions preserve the run totals.
 
 ## When to request and reset
 
-Call `requestHint(snapshot, facts)` only from deliberate, bounded triggers:
+Press **H** for an explicit hint. The game immediately publishes an
+`getOfflineHint()` result through `ai:hint` and the existing toast, then calls
+`requestHint()` asynchronously only when live hints are allowed. A valid live
+reply is published through `ai:hint`. Repeated H presses are ignored while a
+request is pending. The NEXUS module retains its one-in-flight request and
+25-second live-request rate limit. Requests are never made from the frame loop.
 
-- an explicit hint key/button press;
-- once on level entry, if the team wants an automatic first hint; or
-- after roughly 2-3 deaths in the same zone.
-
-Do not call it from the per-frame update loop. The module allows one live
-request at a time, rate-limits new live requests to one per 25 seconds, and
-returns offline text while busy or rate-limited.
-
-Call `resetHintState()` on a restart and on every level change, before making
-the next hint request. This clears the cache and invalidates outstanding
-replies, so a response from the previous run/level is not shown. Unsubscribe
-event handlers when their scene shuts down, following the existing EventBus
-pattern.
+`resetHintState()` is called on restart, level entry, and scene shutdown.
+Death, completion, and game over invalidate the scene's response generation so
+late replies cannot be displayed. The H-key handler is removed on shutdown.
 
 ## UI handoff for Person 3
 
-After an explicit request, emit the result as-is:
+Person 3 can subscribe to:
 
 ```ts
-const result = await requestHint(snapshot, facts);
-bus.emit('ai:hint', { text: result.text, source: result.source });
+const off = bus.on('ai:hint', ({ text, source }) => {
+  // Render `text` as plain text and label its source.
+});
+this.events.once('shutdown', off);
 ```
 
 The `ai:hint` payload is exactly `{ text, source }`. Display a small source
@@ -177,3 +174,12 @@ Keep hints spoiler-light and factual. Nexus sends only the level ID, zone ID,
 phase, deaths, lives, dash readiness, and the matching verified zone fact to
 the model; it does not send the player's coordinates, score, coin count, API
 key, or personal data.
+
+## Live gateway policy
+
+The development server may use its local `/llm` proxy. Production builds stay
+offline unless both `VITE_AI_SECURE_GATEWAY=true` and an explicit
+`VITE_AI_BASE_URL` are configured for a server-side gateway that protects the
+provider credential. Do not provide `VITE_AI_API_KEY` in a production build:
+the browser bundle is public. Without that secure opt-in, H still returns the
+authored offline hint and gameplay remains fully playable.

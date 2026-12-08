@@ -2,6 +2,8 @@ import { bus } from '@/core/EventBus';
 import type { RealityPhase } from '@/types';
 
 export const PHASE_SWITCH_COOLDOWN_MS = 250;
+const PHASE_BLOCKED_TOAST_INTERVAL_MS = 1_000;
+const PHASE_BLOCKED_TOAST = 'REALITY SHIFT BLOCKED: OCCUPIED SPACE';
 
 interface BodyBounds {
   x: number;
@@ -23,6 +25,7 @@ interface PlayerBodyOwner {
 /** Owns the current reality and safely applies phase-platform collisions. */
 export class PhaseManager {
   private lastSwitchAt = -Infinity;
+  private lastBlockedToastAt = -Infinity;
   private currentPhase: RealityPhase = 'normal';
 
   constructor(
@@ -40,7 +43,13 @@ export class PhaseManager {
     if (now - this.lastSwitchAt < PHASE_SWITCH_COOLDOWN_MS) return false;
 
     const nextPhase: RealityPhase = this.currentPhase === 'normal' ? 'corrupted' : 'normal';
-    if (this.wouldOverlapSolidSpace(nextPhase)) return false;
+    if (this.wouldOverlapSolidSpace(nextPhase)) {
+      if (now - this.lastBlockedToastAt >= PHASE_BLOCKED_TOAST_INTERVAL_MS) {
+        this.lastBlockedToastAt = now;
+        bus.emit('toast', { text: PHASE_BLOCKED_TOAST });
+      }
+      return false;
+    }
 
     this.currentPhase = nextPhase;
     this.lastSwitchAt = now;
@@ -53,6 +62,7 @@ export class PhaseManager {
   /** Restore the safe default during death, restart, or level transitions. */
   reset(): void {
     this.lastSwitchAt = -Infinity;
+    this.lastBlockedToastAt = -Infinity;
     if (this.currentPhase === 'normal') {
       this.applyPhase();
       return;

@@ -53,6 +53,22 @@ export type ThemeName = 'meadow' | 'cave' | 'dusk';
 
 export type RealityPhase = 'normal' | 'corrupted';
 
+export type RunOutcome = 'complete' | 'gameover';
+export type RunRank = 'S' | 'A' | 'B' | 'C';
+
+/** Final run metrics emitted before the Result scene is opened. */
+export interface RunStatsPayload {
+  levelId: string;
+  outcome: RunOutcome;
+  deaths: number;
+  elapsedMs: number;
+  formattedElapsed: string;
+  score: number;
+  coins: number;
+  lives: number;
+  rank: RunRank;
+}
+
 /** Theme colours + which tile textures to draw. */
 export interface Theme {
   sky: number;
@@ -77,6 +93,9 @@ export interface GameEvents {
   };
   'level:complete': { levelId: string; coins: number; score: number; lives: number };
   'game:over': { levelId: string; coins: number; score: number };
+  'ai:hint': { text: string; source: 'live' | 'offline' };
+  'player:died': { levelId: string; deaths: number; lives: number; zoneId?: string };
+  'run:stats': RunStatsPayload;
   'phase:changed': { phase: RealityPhase };
   'dash:changed': { ready: boolean; cooldownMs: number };
   toast: { text: string };
@@ -85,9 +104,10 @@ export interface GameEvents {
 
 /** Result handed to the ResultScene. */
 export interface RunResult {
-  outcome: 'complete' | 'gameover';
+  outcome: RunOutcome;
   levelId: string;
   coins: number;
   score: number;
   lives: number;
+  stats: RunStatsPayload;
 }
