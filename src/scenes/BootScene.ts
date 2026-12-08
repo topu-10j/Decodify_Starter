@@ -39,6 +39,11 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   preload(): void {
+    // Original anime-inspired Decodify hero (8 frames, 32x32 each).
+    this.load.spritesheet('decodify-anime-hero', 'assets/decodify-anime-hero.png', {
+      frameWidth: 32,
+      frameHeight: 32,
+    });
     // Ready-made examples live in public/assets/demo-*.png. Uncomment to try
     // them before drawing your own (see docs/CHARACTERS.md).
     // this.load.spritesheet('demo-hero', 'assets/demo-hero.png', {
@@ -81,76 +86,106 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
-    const theme = resolveTheme('meadow');
-    createBackground(this, theme, GAME.WIDTH);
-
+    createBackground(this, resolveTheme('neon'), GAME.WIDTH);
     const centerX = GAME.WIDTH / 2;
 
-    this.add
-      .text(centerX, 150, 'DECODIFY', {
-        fontFamily: GAME.FONT,
-        fontSize: '72px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-        stroke: '#1b2430',
-        strokeThickness: 10,
-      })
-      .setOrigin(0.5)
-      .setShadow(0, 6, '#00000055', 12);
+    // Subtle animated digital stars; visual-only and safe for gameplay.
+    for (let i = 0; i < 42; i += 1) {
+      const x = Phaser.Math.Between(18, GAME.WIDTH - 18);
+      const y = Phaser.Math.Between(16, GAME.HEIGHT - 16);
+      const dot = this.add.circle(x, y, Phaser.Math.Between(1, 2), 0x67e8f9, 0.55);
+      this.tweens.add({
+        targets: dot, alpha: 0.12, duration: Phaser.Math.Between(700, 1800),
+        yoyo: true, repeat: -1, delay: Phaser.Math.Between(0, 1200),
+      });
+    }
 
-    this.add
-      .text(centerX, 214, 'a platformer starter kit', {
-        fontFamily: GAME.FONT,
-        fontSize: '20px',
-        color: '#eaf3ff',
-      })
-      .setOrigin(0.5);
+    const panel = this.add.rectangle(centerX, 264, 590, 390, 0x071426, 0.86);
+    panel.setStrokeStyle(2, 0x22d3ee, 0.85);
+    panel.setDepth(1);
 
-    const hero = this.add.sprite(centerX, 300, PLAYER_SPEC.texture, 0).setScale(3);
-    hero.play('player-run');
+    this.add.text(centerX, 90, 'DECODIFY', {
+      fontFamily: GAME.FONT, fontSize: '66px', fontStyle: 'bold',
+      color: '#f3fbff', stroke: '#071426', strokeThickness: 9,
+    }).setOrigin(0.5).setShadow(0, 0, '#22d3ee', 22).setDepth(2);
+
+    this.add.text(centerX, 139, 'FRACTURED REALITY', {
+      fontFamily: GAME.MONO, fontSize: '16px', letterSpacing: 5,
+      color: '#67e8f9',
+    }).setOrigin(0.5).setDepth(2);
+
+    const hero = this.add.sprite(centerX, 224, PLAYER_SPEC.texture, 0).setScale(3.1).setDepth(3);
+    hero.play('player-idle');
     this.tweens.add({
-      targets: hero,
-      y: 284,
-      duration: 420,
-      yoyo: true,
-      repeat: -1,
+      targets: hero, y: 214, duration: 950, yoyo: true, repeat: -1,
       ease: 'Sine.easeInOut',
     });
 
-    this.add
-      .text(centerX, 392, 'Press ENTER or tap to play', {
-        fontFamily: GAME.FONT,
-        fontSize: '24px',
-        color: '#ffd166',
-      })
-      .setOrigin(0.5)
-      .setShadow(0, 3, '#00000066', 6);
+    this.makeMenuButton(centerX, 322, '▶  PLAY / LEVEL SELECT', () => this.play(), true);
+    this.makeMenuButton(centerX, 378, '⌨  HOW TO PLAY', () => this.showHelp(), false);
+    this.makeMenuButton(centerX, 434, '✦  CREDITS', () => this.showCredits(), false);
 
-    this.add
-      .text(
-        centerX,
-        444,
-        'A / D or ← →   move        SPACE   jump        ESC   pause        ~   tuning',
-        {
-          fontFamily: GAME.MONO,
-          fontSize: '13px',
-          color: '#dbe7ff',
-        },
-      )
-      .setOrigin(0.5);
-
-    this.footer = this.add
-      .text(centerX, GAME.HEIGHT - 28, 'Workshop build 0.1   ·   R resets saved progress', {
-        fontFamily: GAME.MONO,
-        fontSize: '12px',
-        color: '#c9d6e8',
-      })
-      .setOrigin(0.5);
+    this.footer = this.add.text(centerX, GAME.HEIGHT - 18,
+      'A / D or ← → MOVE     SPACE JUMP     ESC PAUSE     R RESET PROGRESS', {
+        fontFamily: GAME.MONO, fontSize: '10px', color: '#b9d9e8',
+      }).setOrigin(0.5).setDepth(3);
 
     this.input.keyboard?.on('keydown-ENTER', () => this.play());
     this.input.keyboard?.on('keydown-SPACE', () => this.play());
-    this.input.once('pointerdown', () => this.play());
     this.input.keyboard?.on('keydown-R', () => this.resetProgress());
+    this.input.keyboard?.on('keydown-ESC', () => this.play());
+  }
+
+  private makeMenuButton(x: number, y: number, label: string, action: () => void, primary: boolean): void {
+    const bg = this.add.rectangle(x, y, 330, 42, primary ? 0x0e7490 : 0x10243a, 0.98)
+      .setStrokeStyle(1, primary ? 0x67e8f9 : 0x31536c, 0.95).setDepth(3);
+    const txt = this.add.text(x, y, label, {
+      fontFamily: GAME.MONO, fontSize: '14px', fontStyle: 'bold',
+      color: primary ? '#ffffff' : '#c9e9f5',
+    }).setOrigin(0.5).setDepth(4);
+    bg.setInteractive({ useHandCursor: true });
+    bg.on('pointerover', () => {
+      bg.setFillStyle(0x155e75, 1);
+      this.tweens.add({ targets: [bg, txt], scaleX: 1.035, scaleY: 1.035, duration: 100 });
+    });
+    bg.on('pointerout', () => {
+      bg.setFillStyle(primary ? 0x0e7490 : 0x10243a, 0.98);
+      this.tweens.add({ targets: [bg, txt], scaleX: 1, scaleY: 1, duration: 100 });
+    });
+    bg.on('pointerdown', action);
+  }
+
+  private showHelp(): void {
+    const overlay = this.add.container(0, 0).setDepth(20);
+    const shade = this.add.rectangle(GAME.WIDTH / 2, GAME.HEIGHT / 2, GAME.WIDTH, GAME.HEIGHT, 0x020817, 0.94);
+    const title = this.add.text(GAME.WIDTH / 2, 190, 'FIELD MANUAL', {
+      fontFamily: GAME.FONT, fontSize: '30px', color: '#67e8f9', fontStyle: 'bold',
+    }).setOrigin(0.5);
+    const copy = this.add.text(GAME.WIDTH / 2, 285,
+      'A / D or LEFT / RIGHT  —  MOVE\\nSPACE  —  JUMP\\nESC  —  PAUSE\\nCOLLECT COINS AND REACH THE EXIT\\n\\nCLICK OR PRESS ESC TO RETURN', {
+        fontFamily: GAME.MONO, fontSize: '16px', color: '#e2f5ff', align: 'center', lineSpacing: 12,
+      }).setOrigin(0.5);
+    overlay.add([shade, title, copy]);
+    shade.setInteractive();
+    shade.once('pointerdown', () => overlay.destroy());
+    this.input.keyboard?.once('keydown-ESC', () => overlay.destroy());
+  }
+
+  private showCredits(): void {
+    const overlay = this.add.container(0, 0).setDepth(20);
+    const shade = this.add.rectangle(GAME.WIDTH / 2, GAME.HEIGHT / 2, GAME.WIDTH, GAME.HEIGHT, 0x020817, 0.94);
+    const title = this.add.text(GAME.WIDTH / 2, 190, 'DECODIFY · FRACTURED REALITY', {
+      fontFamily: GAME.FONT, fontSize: '28px', color: '#67e8f9', fontStyle: 'bold',
+    }).setOrigin(0.5);
+    const copy = this.add.text(GAME.WIDTH / 2, 270,
+      'An original cyberpunk platform adventure\\nOriginal anime-inspired hero art\\nBuilt with Phaser 3 + TypeScript\\n\\nClick or press ESC to return', {
+        fontFamily: GAME.MONO, fontSize: '16px', color: '#e2f5ff', align: 'center', lineSpacing: 10,
+      }).setOrigin(0.5);
+    overlay.add([shade, title, copy]);
+    shade.setInteractive();
+    const close = () => overlay.destroy();
+    shade.once('pointerdown', close);
+    this.input.keyboard?.once('keydown-ESC', close);
   }
 
   private play(): void {
@@ -160,16 +195,15 @@ export class TitleScene extends Phaser.Scene {
   private resetProgress(): void {
     if (!this.resetArmed) {
       this.resetArmed = true;
-      this.footer.setText('Press R again to erase saved progress').setColor('#ffb4b4');
+      this.footer.setText('PRESS R AGAIN TO ERASE SAVED PROGRESS').setColor('#fda4af');
       this.time.delayedCall(2500, () => {
         this.resetArmed = false;
-        this.footer.setText('Workshop build 0.1   ·   R resets saved progress').setColor('#c9d6e8');
+        this.footer.setText('A / D or ← → MOVE     SPACE JUMP     ESC PAUSE     R RESET PROGRESS').setColor('#b9d9e8');
       });
       return;
     }
-
     save.reset();
     this.resetArmed = false;
-    this.footer.setText('Progress erased.').setColor('#b7f0c8');
+    this.footer.setText('PROGRESS ERASED').setColor('#86efac');
   }
 }

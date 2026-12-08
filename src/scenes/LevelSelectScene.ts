@@ -27,13 +27,17 @@ export class LevelSelectScene extends Phaser.Scene {
   }
 
   create(): void {
-    const theme = resolveTheme('meadow');
-    createBackground(this, theme, GAME.WIDTH);
+    createBackground(this, resolveTheme('neon'), GAME.WIDTH);
+    for (let i = 0; i < 24; i += 1) {
+      const glow = this.add.circle(Phaser.Math.Between(20, GAME.WIDTH - 20),
+        Phaser.Math.Between(20, GAME.HEIGHT - 20), 2, 0x22d3ee, 0.35);
+      this.tweens.add({ targets: glow, alpha: 0.08, duration: 1200 + i * 25, yoyo: true, repeat: -1 });
+    }
 
     this.add
-      .text(GAME.WIDTH / 2, 64, 'Choose a Level', {
+      .text(GAME.WIDTH / 2, 64, 'SELECT YOUR REALITY', {
         fontFamily: GAME.FONT,
-        fontSize: '42px',
+        fontSize: '38px',
         fontStyle: 'bold',
         color: '#ffffff',
         stroke: '#1b2430',
@@ -42,9 +46,9 @@ export class LevelSelectScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.add
-      .text(GAME.WIDTH / 2, 106, 'Beat a level to unlock the next one', {
+      .text(GAME.WIDTH / 2, 106, 'CLEAR A STAGE TO UNLOCK THE NEXT • YOUR JOURNEY STARTS HERE', {
         fontFamily: GAME.FONT,
-        fontSize: '16px',
+        fontSize: '13px',
         color: '#e6f0ff',
       })
       .setOrigin(0.5);
@@ -98,14 +102,14 @@ export class LevelSelectScene extends Phaser.Scene {
 
   private createCard(world: World, level: LevelDef, localIndex: number, y: number): void {
     const unlocked = save.isUnlocked(level.id);
-    const width = 230;
-    const height = 168;
-    const gap = 34;
+    const width = 250;
+    const height = 176;
+    const gap = 28;
     const total = world.levels.length * width + (world.levels.length - 1) * gap;
     const x = GAME.WIDTH / 2 - total / 2 + width / 2 + localIndex * (width + gap);
 
-    const frame = this.add.rectangle(0, 0, width, height, 0x16202e, 0.92).setOrigin(0.5);
-    frame.setStrokeStyle(2, 0xffffff, 0.2);
+    const frame = this.add.rectangle(0, 0, width, height, 0x081a2c, 0.96).setOrigin(0.5);
+    frame.setStrokeStyle(2, 0x22d3ee, 0.42);
 
     const number = this.add
       .text(0, -height / 2 + 8, level.id, {
@@ -140,7 +144,7 @@ export class LevelSelectScene extends Phaser.Scene {
         fontFamily: GAME.FONT,
         fontSize: '14px',
         fontStyle: 'bold',
-        color: unlocked ? '#7ef2d0' : '#c98a8a',
+        color: unlocked ? '#67e8f9' : '#fda4af',
       })
       .setOrigin(0.5);
 
@@ -163,8 +167,8 @@ export class LevelSelectScene extends Phaser.Scene {
     this.selected = (index + this.cards.length) % this.cards.length;
     this.cards.forEach((card, i) => {
       const active = i === this.selected;
-      card.frame.setStrokeStyle(active ? 3 : 2, active ? 0xffd166 : 0xffffff, active ? 0.95 : 0.2);
-      card.frame.setFillStyle(active ? 0x1f2d40 : 0x16202e, 0.94);
+      card.frame.setStrokeStyle(active ? 3 : 2, active ? 0x67e8f9 : 0x22d3ee, active ? 1 : 0.35);
+      card.frame.setFillStyle(active ? 0x12344a : 0x081a2c, 0.94);
     });
   }
 

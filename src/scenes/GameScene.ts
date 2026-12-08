@@ -17,6 +17,7 @@ import { gameState } from '@/systems/GameState';
 import { input } from '@/systems/InputManager';
 import { LevelManager } from '@/systems/LevelManager';
 import { save } from '@/systems/SaveManager';
+import { gameSettings } from '@/systems/GameSettings';
 import { TuningPanel } from '@/ui/TuningPanel';
 import type { LevelDef, RunResult } from '@/types';
 
@@ -65,6 +66,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.levelDef = def;
+    this.sound.mute = !gameSettings.current.soundEnabled;
     this.finished = false;
     this.dying = false;
     this.platformPrev.clear();
@@ -208,7 +210,7 @@ export class GameScene extends Phaser.Scene {
       player.bounce();
       gameState.addScore(enemy.points);
       this.burst(enemy.x, enemy.y, 0x9a6cff, 8);
-      this.cameras.main.shake(70, 0.0035);
+      if (gameSettings.current.screenShake) this.cameras.main.shake(70, 0.0035);
       return;
     }
 
@@ -234,7 +236,7 @@ export class GameScene extends Phaser.Scene {
 
     this.player.kill();
     const alive = gameState.loseLife();
-    this.cameras.main.shake(140, 0.009);
+    if (gameSettings.current.screenShake) this.cameras.main.shake(140, 0.009);
 
     this.time.delayedCall(780, () => {
       if (alive) this.scene.restart({ levelId: this.levelDef.id });
@@ -339,6 +341,7 @@ export class GameScene extends Phaser.Scene {
   /* ------------------------------------------------------------ effects */
 
   private burst(x: number, y: number, tint: number, quantity: number): void {
+    if (!gameSettings.current.particleEffects) return;
     const emitter = this.add.particles(x, y, TEX.particle, {
       speed: { min: 60, max: 190 },
       angle: { min: 200, max: 340 },

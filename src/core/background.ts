@@ -36,6 +36,31 @@ export function createBackground(scene: Phaser.Scene, theme: Theme, widthPx: num
     near.fillEllipse(x, GAME.HEIGHT + 18, 420, 210);
   }
 
+  // Distant digital skyline and a faint floor grid add depth without touching level geometry.
+  const skylineWidth = widthPx * 0.3 + GAME.WIDTH;
+  const skyline = scene.add.graphics().setScrollFactor(0.18).setDepth(DEPTH.hills + 2);
+  skyline.fillStyle(theme.accent, 0.12);
+  skyline.lineStyle(1, theme.cloud, 0.12);
+  let buildingIndex = 0;
+  for (let x = 0; x < skylineWidth + 120; x += 72) {
+    const height = 38 + ((buildingIndex * 37) % 78);
+    skyline.fillRoundedRect(x, GAME.HEIGHT - height - 18, 46, height, 3);
+    skyline.strokeRoundedRect(x, GAME.HEIGHT - height - 18, 46, height, 3);
+    for (let wy = GAME.HEIGHT - height + 2; wy < GAME.HEIGHT - 22; wy += 13) {
+      skyline.fillStyle(theme.cloud, 0.2);
+      skyline.fillRect(x + 8, wy, 4, 3);
+      skyline.fillRect(x + 20, wy, 4, 3);
+      skyline.fillRect(x + 32, wy, 4, 3);
+      skyline.fillStyle(theme.accent, 0.12);
+    }
+    buildingIndex += 1;
+  }
+
+  const grid = scene.add.graphics().setScrollFactor(0).setDepth(DEPTH.hills + 3);
+  grid.lineStyle(1, theme.cloud, 0.055);
+  for (let x = 0; x <= GAME.WIDTH; x += 48) grid.lineBetween(x, GAME.HEIGHT - 92, x, GAME.HEIGHT);
+  for (let y = GAME.HEIGHT - 88; y <= GAME.HEIGHT; y += 22) grid.lineBetween(0, y, GAME.WIDTH, y);
+
   const cloudWidth = widthPx * 0.1 + GAME.WIDTH;
   const clouds = scene.add.graphics().setScrollFactor(0.1).setDepth(DEPTH.clouds);
   clouds.fillStyle(theme.cloud, 0.75);
