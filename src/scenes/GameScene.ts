@@ -53,6 +53,7 @@ export class GameScene extends Phaser.Scene {
   private finished = false;
   private dying = false;
   private tuning?: TuningPanel;
+  private hazardsOverlap?: Phaser.Physics.Arcade.Collider;
   /** Last-seen platform positions, so we can compute their per-frame motion. */
   private platformPrev = new Map<MovingPlatform, { x: number; y: number }>();
 
@@ -124,6 +125,8 @@ export class GameScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       this.phaseManager.reset();
       this.player.resetDash();
+      this.hazardsOverlap?.world?.removeCollider(this.hazardsOverlap);
+      this.hazardsOverlap = undefined;
       this.events.off(Phaser.Scenes.Events.PAUSE, this.onScenePause);
       this.events.off(Phaser.Scenes.Events.RESUME, this.onSceneResume);
       input.setGameplayActionsEnabled(true);
@@ -179,7 +182,7 @@ export class GameScene extends Phaser.Scene {
       this.handleEnemy(object as Enemy);
     });
 
-    this.physics.add.overlap(this.player, this.groups.hazards, () => {
+    this.hazardsOverlap = this.physics.add.overlap(this.player, this.groups.hazards, () => {
       this.killPlayer();
     });
 

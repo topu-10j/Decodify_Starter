@@ -131,13 +131,14 @@ passed through untouched — that is how each type gets its own options.
 
 ### Built-in types
 
-| Type              | Extra fields        | Behaviour                                            |
-| ----------------- | ------------------- | ---------------------------------------------------- |
-| `coin`            | —                   | Collectible worth 10 points. Bobs.                   |
-| `goal`            | —                   | Level exit. **Every level needs exactly one.**       |
-| `enemy.walker`    | —                   | Patrols, turns at walls and ledges. Stomp to defeat. |
-| `npc.keeper`      | `name`, `lines[]`   | Friendly NPC. Bumps into them to read dialogue.      |
-| `platform.moving` | `dx`, `dy`, `speed` | Glides back and forth. `dx`/`dy` are in tiles.       |
+| Type              | Extra fields           | Behaviour                                            |
+| ----------------- | ---------------------- | ---------------------------------------------------- |
+| `coin`            | —                      | Collectible worth 10 points. Bobs.                   |
+| `goal`            | —                      | Level exit. **Every level needs exactly one.**       |
+| `enemy.walker`    | —                      | Patrols, turns at walls and ledges. Stomp to defeat. |
+| `hazard.laser`    | `periodMs`, `activeMs` | Cycles through inactive, warning, and damaging beam. |
+| `npc.keeper`      | `name`, `lines[]`      | Friendly NPC. Bumps into them to read dialogue.      |
+| `platform.moving` | `dx`, `dy`, `speed`    | Glides back and forth. `dx`/`dy` are in tiles.       |
 
 Example with options:
 
@@ -154,6 +155,23 @@ Example with options:
 ```json
 { "type": "platform.moving", "x": 23, "y": 13, "dx": 5, "dy": 0, "speed": 90 }
 ```
+
+Laser example:
+
+```json
+{ "type": "hazard.laser", "x": 21, "y": 10, "periodMs": 2400, "activeMs": 900 }
+```
+
+`periodMs` is the complete cycle. A laser begins inactive, warns for 350 ms,
+then stays active for `activeMs`; the remainder of the period is inactive.
+Both times must be positive safe integers, and `periodMs` must leave at least
+350 ms for warning plus a non-empty inactive interval.
+
+Laser `x` and `y` are tile coordinates and place the beam at the tile center
+(`x * tileSize + tileSize / 2`, `y * tileSize + tileSize / 2`). The visible
+beam core and its Arcade overlap body are both exactly 16 × 64 px, centered at
+that point. The red glow extends 6 px beyond the core on each side and is
+visual-only; only the beam core damages the player.
 
 ### Where an object sits
 
@@ -189,6 +207,7 @@ It checks every JSON file under `src/levels/`, except files beginning with `_`
 - unknown tile kinds
 - `playerStart` outside the map or inside a solid tile
 - objects without `type`/`x`/`y`
+- invalid `hazard.laser` timing values
 - no `goal` object
 - duplicate level ids across files
 
