@@ -11,6 +11,7 @@ export class HudScene extends Phaser.Scene {
   private coinsText!: Phaser.GameObjects.Text;
   private scoreText!: Phaser.GameObjects.Text;
   private livesText!: Phaser.GameObjects.Text;
+  private healthSegments: Phaser.GameObjects.Rectangle[] = [];
   private toast!: Phaser.GameObjects.Text;
   private touch?: TouchControls;
   private unsubscribers: Array<() => void> = [];
@@ -49,8 +50,15 @@ export class HudScene extends Phaser.Scene {
       fontFamily: GAME.MONO, fontSize: '9px', color: '#67e8f9', letterSpacing: 1,
     }).setOrigin(0.5, 0).setDepth(depth + 1).setScrollFactor(0);
 
-    this.livesText = this.add.text(GAME.WIDTH - 92, 34, '', {
-      fontFamily: GAME.FONT, fontSize: '20px', color: '#fb7185',
+    this.add.text(GAME.WIDTH - 190, 34, 'HP', {
+      fontFamily: GAME.MONO, fontSize: '11px', fontStyle: 'bold', color: '#a7f3d0',
+    }).setOrigin(0, 0.5).setDepth(depth + 1).setScrollFactor(0);
+    this.healthSegments = [0, 1, 2].map((index) =>
+      this.add.rectangle(GAME.WIDTH - 158 + index * 24, 34, 18, 10, 0x334155, 1)
+        .setStrokeStyle(1, 0x64748b, 0.9).setDepth(depth + 1).setScrollFactor(0),
+    );
+    this.livesText = this.add.text(GAME.WIDTH - 76, 34, '', {
+      fontFamily: GAME.FONT, fontSize: '18px', color: '#fb7185',
     }).setOrigin(1, 0.5).setDepth(depth + 1).setScrollFactor(0);
 
     const pause = this.add.container(GAME.WIDTH - 42, 34).setDepth(depth + 2).setScrollFactor(0);
@@ -63,13 +71,6 @@ export class HudScene extends Phaser.Scene {
     pause.on('pointerover', () => pauseBg.setFillStyle(0x155e75));
     pause.on('pointerout', () => pauseBg.setFillStyle(0x12364a));
     pause.on('pointerdown', () => this.pauseGame());
-
-    // Ability slot is intentionally marked locked until a real ability is implemented.
-    this.add.rectangle(GAME.WIDTH - 118, GAME.HEIGHT - 25, 176, 28, 0x071a2b, 0.9)
-      .setStrokeStyle(1, 0x8b5cf6, 0.7).setDepth(depth).setScrollFactor(0);
-    this.add.text(GAME.WIDTH - 118, GAME.HEIGHT - 25, 'CORE MODULE  //  LOCKED', {
-      fontFamily: GAME.MONO, fontSize: '10px', color: '#c4b5fd',
-    }).setOrigin(0.5).setDepth(depth + 1).setScrollFactor(0);
 
     this.toast = this.add.text(GAME.WIDTH / 2, GAME.HEIGHT - 76, '', {
       fontFamily: GAME.FONT, fontSize: '16px', color: '#f0fbff',
@@ -102,6 +103,11 @@ export class HudScene extends Phaser.Scene {
     this.coinsText.setText(String(gameState.coins).padStart(2, '0'));
     this.scoreText.setText(`SCORE ${String(gameState.score).padStart(5, '0')}`);
     this.livesText.setText('♥'.repeat(gameState.lives) + '♡'.repeat(Math.max(0, 3 - gameState.lives)));
+    this.healthSegments.forEach((segment, index) => {
+      const active = index < gameState.lives;
+      segment.setFillStyle(active ? 0x84cc16 : 0x263548, 1);
+      segment.setStrokeStyle(1, active ? 0xd9f99d : 0x475569, 0.95);
+    });
   }
 
   private showToast(text: string): void {

@@ -15,7 +15,7 @@ import { seededRandom } from '@/utils/math';
 
 export const TEX = {
   hero: 'hero',
-  walker: 'walker',
+  walker: 'ninja-enemy',
   npc: 'npc',
   coin: 'coin',
   goal: 'goal',
@@ -274,42 +274,6 @@ function drawNpc(ctx: Ctx): void {
   ctx.fill();
 }
 
-function drawWalker(ctx: Ctx): void {
-  // two 32×32 frames side by side
-  ctx.clearRect(0, 0, 64, 32);
-  const frame = (ox: number, squash: number, footShift: number) => {
-    const h = 18 + squash;
-    const top = 30 - h;
-    ctx.fillStyle = '#8f5cf7';
-    rounded(ctx, ox + 6, top, 20, h, 8);
-    ctx.fill();
-    ctx.fillStyle = '#b58bff';
-    rounded(ctx, ox + 8, top + 2, 16, 7, 5);
-    ctx.fill();
-
-    // eyes
-    ctx.fillStyle = '#ffffff';
-    circle(ctx, ox + 12, top + 8, 3);
-    ctx.fill();
-    circle(ctx, ox + 20, top + 8, 3);
-    ctx.fill();
-    ctx.fillStyle = '#241a12';
-    circle(ctx, ox + 12.8, top + 8.4, 1.4);
-    ctx.fill();
-    circle(ctx, ox + 20.8, top + 8.4, 1.4);
-    ctx.fill();
-
-    // feet
-    ctx.fillStyle = '#4a2f99';
-    rounded(ctx, ox + 7 + footShift, 27, 7, 4, 2);
-    ctx.fill();
-    rounded(ctx, ox + 18 - footShift, 27, 7, 4, 2);
-    ctx.fill();
-  };
-  frame(0, 0, 1);
-  frame(32, 2, -1);
-}
-
 function drawHero(ctx: Ctx): void {
   const ink = '#241a12';
   const body = '#f7a83c';
@@ -439,7 +403,6 @@ export function createGameTextures(scene: Phaser.Scene): void {
   makeCanvas(scene, TEX.coin, 24, 24, drawCoin);
   makeCanvas(scene, TEX.goal, 32, 96, drawGoal);
   makeCanvas(scene, TEX.npc, 32, 32, drawNpc);
-  makeCanvas(scene, TEX.walker, 64, 32, drawWalker);
   makeCanvas(scene, TEX.particle, 8, 8, (ctx) => {
     circle(ctx, 4, 4, 4);
     ctx.fillStyle = '#ffffff';
@@ -452,7 +415,6 @@ export function createGameTextures(scene: Phaser.Scene): void {
   });
   addStripFrames(scene, TEX.hero, HERO_FRAME_COUNT, HERO_FRAME_SIZE);
 
-  addStripFrames(scene, TEX.walker, 2, 32);
 }
 
 function addStripFrames(scene: Phaser.Scene, key: string, count: number, size: number): void {

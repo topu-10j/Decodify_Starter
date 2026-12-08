@@ -7,6 +7,7 @@ import { createBackground } from '@/core/background';
 import { createGameTextures } from '@/core/textures';
 import { PLAYER_SPEC } from '@/content/player';
 import { save } from '@/systems/SaveManager';
+import { gameSettings } from '@/systems/GameSettings';
 
 /**
  * Boot: build the generated art and restore tuning, then move on.
@@ -41,6 +42,11 @@ export class PreloadScene extends Phaser.Scene {
   preload(): void {
     // Original anime-inspired Decodify hero (8 frames, 32x32 each).
     this.load.spritesheet('decodify-anime-hero', 'assets/decodify-anime-hero.png', {
+      frameWidth: 32,
+      frameHeight: 32,
+    });
+    // Blue-hooded shadow ninja enemy: two-frame patrol sheet.
+    this.load.spritesheet('ninja-enemy', 'assets/ninja-enemy.png', {
       frameWidth: 32,
       frameHeight: 32,
     });
@@ -80,6 +86,7 @@ export class PreloadScene extends Phaser.Scene {
 export class TitleScene extends Phaser.Scene {
   private resetArmed = false;
   private footer!: Phaser.GameObjects.Text;
+  private settingsLayer?: Phaser.GameObjects.Container;
 
   constructor() {
     super(SCENES.TITLE);
@@ -121,9 +128,10 @@ export class TitleScene extends Phaser.Scene {
       ease: 'Sine.easeInOut',
     });
 
-    this.makeMenuButton(centerX, 322, '▶  PLAY / LEVEL SELECT', () => this.play(), true);
-    this.makeMenuButton(centerX, 378, '⌨  HOW TO PLAY', () => this.showHelp(), false);
-    this.makeMenuButton(centerX, 434, '✦  CREDITS', () => this.showCredits(), false);
+    this.makeMenuButton(centerX, 300, '▶  PLAY / LEVEL SELECT', () => this.play(), true);
+    this.makeMenuButton(centerX, 344, '⚙  SETTINGS', () => this.showSettings(), false);
+    this.makeMenuButton(centerX, 388, '⌨  HOW TO PLAY', () => this.showHelp(), false);
+    this.makeMenuButton(centerX, 432, '✦  CREDITS', () => this.showCredits(), false);
 
     this.footer = this.add.text(centerX, GAME.HEIGHT - 18,
       'A / D or ← → MOVE     SPACE JUMP     ESC PAUSE     R RESET PROGRESS', {
@@ -153,6 +161,59 @@ export class TitleScene extends Phaser.Scene {
       this.tweens.add({ targets: [bg, txt], scaleX: 1, scaleY: 1, duration: 100 });
     });
     bg.on('pointerdown', action);
+  }
+
+  private showSettings(): void {
+    this.settingsLayer?.destroy(true);
+    const layer = this.add.container(0, 0).setDepth(20);
+    this.settingsLayer = layer;
+    const shade = this.add.rectangle(GAME.WIDTH / 2, GAME.HEIGHT / 2, GAME.WIDTH, GAME.HEIGHT, 0x020817, 0.96);
+    const panel = this.add.rectangle(GAME.WIDTH / 2, GAME.HEIGHT / 2, 520, 340, 0x0a2034, 1)
+      .setStrokeStyle(2, 0x8b5cf6, 0.95);
+    const title = this.add.text(GAME.WIDTH / 2, 145, 'SYSTEM SETTINGS', {
+      fontFamily: GAME.FONT, fontSize: '30px', color: '#c4b5fd', fontStyle: 'bold',
+    }).setOrigin(0.5);
+    layer.add([shade, panel, title]);
+
+    const rows: Array<{ key: 'soundEnabled' | 'screenShake' | 'particleEffects'; label: string; y: number }> = [
+      { key: 'soundEnabled', label: 'SOUND', y: 220 },
+      { key: 'screenShake', label: 'SCREEN SHAKE', y: 280 },
+      { key: 'particleEffects', label: 'PARTICLE EFFECTS', y: 340 },
+    ];
+    const controls = new Map<string, Phaser.GameObjects.Text>();
+    const refresh = () => rows.forEach(({ key }) => {
+      const control = controls.get(key);
+      if (!control) return;
+      const enabled = gameSettings.current[key];
+      control.setText(enabled ? 'ON  ●' : 'OFF  ○').setColor(enabled ? '#86efac' : '#fda4af');
+    });
+
+    rows.forEach(({ key, label, y }) => {
+      const name = this.add.text(GAME.WIDTH / 2 - 170, y, label, {
+        fontFamily: GAME.MONO, fontSize: '15px', color: '#e0f2fe',
+      }).setOrigin(0, 0.5);
+      const value = this.add.text(GAME.WIDTH / 2 + 160, y, '', {
+        fontFamily: GAME.MONO, fontSize: '14px', fontStyle: 'bold', color: '#86efac',
+      }).setOrigin(1, 0.5).setInteractive({ useHandCursor: true });
+      value.on('pointerdown', () => {
+        const enabled = gameSettings.toggle(key);
+        if (key === 'soundEnabled') this.sound.mute = !enabled;
+        refresh();
+      });
+      controls.set(key, value);
+      layer.add([name, value]);
+    });
+    refresh();
+
+    const back = this.add.text(GAME.WIDTH / 2, 415, '‹  BACK TO MAIN MENU', {
+      fontFamily: GAME.MONO, fontSize: '13px', color: '#67e8f9',
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    back.on('pointerdown', () => {
+      this.settingsLayer?.destroy(true);
+      this.settingsLayer = undefined;
+    });
+    layer.add(back);
+    shade.setInteractive();
   }
 
   private showHelp(): void {
