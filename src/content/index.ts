@@ -3,6 +3,7 @@ import { Coin } from '@/entities/Coin';
 import { Goal } from '@/entities/Goal';
 import { MovingPlatform } from '@/entities/MovingPlatform';
 import { Npc } from '@/entities/Npc';
+import { PhasePlatform } from '@/entities/PhasePlatform';
 import { Walker } from '@/entities/enemies/Walker';
 
 /**
@@ -33,6 +34,20 @@ registerEntity('platform.moving', (scene, spec) => {
     dy: Number(spec.dy ?? 0),
     speed: Number(spec.speed ?? 80),
   });
+});
+
+registerEntity('platform.phase', (scene, spec) => {
+  const phase = spec.phase;
+  if (phase !== 'normal' && phase !== 'corrupted') {
+    throw new TypeError('platform.phase requires phase "normal" or "corrupted"');
+  }
+
+  const widthTiles = spec.widthTiles;
+  if (typeof widthTiles !== 'number' || !Number.isInteger(widthTiles) || widthTiles <= 0) {
+    throw new TypeError('platform.phase requires a positive integer widthTiles');
+  }
+
+  return new PhasePlatform(scene, spec.x, spec.y, phase, widthTiles);
 });
 
 registerEntity('npc.keeper', (scene, spec) => {

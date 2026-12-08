@@ -51,6 +51,8 @@ export interface LevelDef {
 
 export type ThemeName = 'meadow' | 'cave' | 'dusk';
 
+export type RealityPhase = 'normal' | 'corrupted';
+
 /** Theme colours + which tile textures to draw. */
 export interface Theme {
   sky: number;
@@ -75,6 +77,7 @@ export interface GameEvents {
   };
   'level:complete': { levelId: string; coins: number; score: number; lives: number };
   'game:over': { levelId: string; coins: number; score: number };
+  'phase:changed': { phase: RealityPhase };
   toast: { text: string };
   'tuning:changed': { key: string; value: number };
 }

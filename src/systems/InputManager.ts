@@ -10,12 +10,14 @@ const LEFT_KEYS = ['ArrowLeft', 'KeyA'];
 const RIGHT_KEYS = ['ArrowRight', 'KeyD'];
 const DOWN_KEYS = ['ArrowDown', 'KeyS'];
 const JUMP_KEYS = ['Space', 'KeyZ', 'KeyW', 'ArrowUp'];
+const PHASE_KEYS = ['KeyQ'];
 
 const CAPTURED = new Set([...LEFT_KEYS, ...RIGHT_KEYS, ...DOWN_KEYS, ...JUMP_KEYS]);
 
-class InputManager {
+export class InputManager {
   private held = new Set<string>();
   private jumpQueued = false;
+  private phaseQueued = false;
   private touch = { left: false, right: false, jump: false };
 
   constructor() {
@@ -26,6 +28,11 @@ class InputManager {
   }
 
   private onKeyDown = (event: KeyboardEvent): void => {
+    if (PHASE_KEYS.includes(event.code)) {
+      if (!event.repeat) this.phaseQueued = true;
+      return;
+    }
+
     if (CAPTURED.has(event.code)) {
       event.preventDefault();
       if (event.repeat) return;
@@ -44,6 +51,7 @@ class InputManager {
   private onBlur = (): void => {
     this.held.clear();
     this.touch.left = this.touch.right = this.touch.jump = false;
+    this.phaseQueued = false;
   };
 
   get left(): boolean {
@@ -73,6 +81,13 @@ class InputManager {
     return true;
   }
 
+  /** Returns true exactly once per Q press. */
+  consumePhase(): boolean {
+    if (!this.phaseQueued) return false;
+    this.phaseQueued = false;
+    return true;
+  }
+
   /** Called by on-screen touch buttons. */
   setTouch(action: 'left' | 'right' | 'jump', down: boolean): void {
     this.touch[action] = down;
@@ -82,6 +97,7 @@ class InputManager {
   /** Drop transient state between levels so a held key does not leak. */
   clearTransient(): void {
     this.jumpQueued = false;
+    this.phaseQueued = false;
   }
 
   destroy(): void {

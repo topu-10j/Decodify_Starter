@@ -10,12 +10,14 @@ import type { Coin } from '@/entities/Coin';
 import type { Enemy } from '@/entities/Enemy';
 import type { MovingPlatform } from '@/entities/MovingPlatform';
 import type { Npc } from '@/entities/Npc';
+import type { PhasePlatform } from '@/entities/PhasePlatform';
 import type { Player } from '@/entities/Player';
 import type { Spring } from '@/entities/Spring';
 import { getLevel, nextLevel } from '@/levels/worlds';
 import { gameState } from '@/systems/GameState';
 import { input } from '@/systems/InputManager';
 import { LevelManager } from '@/systems/LevelManager';
+import { PhaseManager } from '@/systems/PhaseManager';
 import { save } from '@/systems/SaveManager';
 import { TuningPanel } from '@/ui/TuningPanel';
 import type { LevelDef, RunResult } from '@/types';
@@ -27,6 +29,7 @@ export interface WorldGroups {
   springs: Phaser.Physics.Arcade.StaticGroup;
   hazards: Phaser.Physics.Arcade.StaticGroup;
   platforms: Phaser.Physics.Arcade.Group;
+  phasePlatforms: Phaser.Physics.Arcade.Group;
 }
 
 interface GameSceneData {
@@ -44,6 +47,7 @@ export class GameScene extends Phaser.Scene {
   groups!: WorldGroups;
   level!: LevelManager;
   player!: Player;
+  phaseManager!: PhaseManager;
   levelDef!: LevelDef;
 
   private finished = false;
@@ -83,6 +87,7 @@ export class GameScene extends Phaser.Scene {
       springs: this.physics.add.staticGroup(),
       hazards: this.physics.add.staticGroup(),
       platforms: this.physics.add.group({ allowGravity: false }),
+      phasePlatforms: this.physics.add.group({ allowGravity: false }),
     };
 
     this.level = new LevelManager(this, def);
@@ -90,6 +95,10 @@ export class GameScene extends Phaser.Scene {
 
     const spawn = this.level.tileToWorld(def.playerStart.x, def.playerStart.y);
     this.player = createPlayer(this, spawn.x, spawn.y);
+    this.phaseManager = new PhaseManager(
+      this.player,
+      this.groups.phasePlatforms.getChildren() as PhasePlatform[],
+    );
 
     this.setupCamera();
     this.setupCollisions();
@@ -110,6 +119,7 @@ export class GameScene extends Phaser.Scene {
     this.bindKeys();
 
     this.events.once('shutdown', () => {
+      this.phaseManager.reset();
       this.scene.stop(SCENES.HUD);
       this.tuning?.destroy();
       this.tuning = undefined;
@@ -124,6 +134,7 @@ export class GameScene extends Phaser.Scene {
 
     if (this.finished || this.dying) return;
 
+    if (input.consumePhase()) this.phaseManager.tryToggle(time);
     this.player.update(time, delta);
     this.carryRiders();
 
@@ -144,10 +155,12 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.level.solids);
     this.physics.add.collider(this.player, this.level.oneways);
     this.physics.add.collider(this.player, this.groups.platforms);
+    this.physics.add.collider(this.player, this.groups.phasePlatforms);
 
     this.physics.add.collider(this.groups.enemies, this.level.solids);
     this.physics.add.collider(this.groups.enemies, this.level.oneways);
     this.physics.add.collider(this.groups.enemies, this.groups.platforms);
+    this.physics.add.collider(this.groups.enemies, this.groups.phasePlatforms);
     this.physics.add.collider(this.groups.enemies, this.groups.enemies);
 
     this.physics.add.overlap(this.player, this.groups.coins, (_p, object) => {
@@ -181,7 +194,10 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', () => this.pauseGame());
     this.input.keyboard?.on('keydown-P', () => this.pauseGame());
     this.input.keyboard?.on('keydown-R', () => {
-      if (!this.finished) this.scene.restart({ levelId: this.levelDef.id });
+      if (!this.finished) {
+        this.phaseManager.reset();
+        this.scene.restart({ levelId: this.levelDef.id });
+      }
     });
     this.input.keyboard?.on('keydown-BACKTICK', () => {
       if (!this.tuning) this.tuning = new TuningPanel(this);
@@ -233,6 +249,7 @@ export class GameScene extends Phaser.Scene {
     this.dying = true;
 
     this.player.kill();
+    this.phaseManager.reset();
     const alive = gameState.loseLife();
     this.cameras.main.shake(140, 0.009);
 
@@ -244,6 +261,7 @@ export class GameScene extends Phaser.Scene {
 
   private gameOver(): void {
     if (this.finished) return;
+    this.phaseManager.reset();
     this.time.delayedCall(120, () => this.finishRun('gameover'));
   }
 
@@ -253,6 +271,7 @@ export class GameScene extends Phaser.Scene {
 
     this.player.body.setVelocity(0, 0);
     this.player.body.enable = false;
+    this.phaseManager.reset();
 
     save.recordBest(this.levelDef.id, {
       coins: gameState.levelCoins,
@@ -287,6 +306,7 @@ export class GameScene extends Phaser.Scene {
       lives: outcome === 'gameover' ? 0 : gameState.lives,
     };
 
+    this.phaseManager.reset();
     this.scene.stop(SCENES.HUD);
     this.scene.start(SCENES.RESULT, result);
   }
