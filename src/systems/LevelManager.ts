@@ -157,6 +157,9 @@ export class LevelManager {
       const world = {
         ...spec,
         ...(spec.type === 'coin' ? { runCoinId: `${this.def.id}:coin:${index}` } : {}),
+        ...(spec.type.startsWith('enemy.')
+          ? { runEnemyId: `${this.def.id}:enemy:${index}` }
+          : {}),
         x: tileCenter(spec.x, this.tileSize),
         y: tileCenter(spec.y, this.tileSize),
       };

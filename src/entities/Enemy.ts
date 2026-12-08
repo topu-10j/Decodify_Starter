@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH } from '@/config/game';
+import type { GameScene } from '@/scenes/GameScene';
 
 /**
  * Base class for anything the player can stomp.
@@ -12,13 +13,22 @@ import { DEPTH } from '@/config/game';
 export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   declare body: Phaser.Physics.Arcade.Body;
 
+  readonly rewardId: string;
   alive = true;
   points = 100;
   /** How fast the enemy patrols, px/s. */
   speed = 60;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, texture: string, frame = 0) {
+  constructor(
+    scene: GameScene,
+    x: number,
+    y: number,
+    texture: string,
+    frame = 0,
+    rewardId = `${scene.levelDef.id}:enemy:${x},${y}`,
+  ) {
     super(scene, x, y, texture, frame);
+    this.rewardId = rewardId;
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.setDepth(DEPTH.enemies);

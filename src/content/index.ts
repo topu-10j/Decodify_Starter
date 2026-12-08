@@ -32,7 +32,13 @@ registerEntity('coin', (scene, spec) => {
   return new Coin(scene, spec.x, spec.y, runCoinId);
 });
 
-registerEntity('enemy.walker', (scene, spec) => new Walker(scene, spec.x, spec.y));
+registerEntity('enemy.walker', (scene, spec) => {
+  const runEnemyId =
+    typeof spec.runEnemyId === 'string'
+      ? spec.runEnemyId
+      : `${scene.levelDef.id}:enemy:${spec.x},${spec.y}`;
+  return new Walker(scene, spec.x, spec.y, runEnemyId);
+});
 
 registerEntity('goal', (scene, spec) => new Goal(scene, spec.x, spec.y));
 

@@ -16,6 +16,7 @@ class GameState {
   levelCoins = 0;
   currentLevelId = '';
   private collectedCoinIds = new Set<string>();
+  private rewardedEnemyIds = new Set<string>();
 
   startRun(levelId: string): void {
     this.lives = 3;
@@ -23,6 +24,7 @@ class GameState {
     this.score = 0;
     this.levelCoins = 0;
     this.collectedCoinIds.clear();
+    this.rewardedEnemyIds.clear();
     runAnalytics.reset();
     this.startLevel(levelId);
   }
@@ -50,6 +52,13 @@ class GameState {
     return true;
   }
 
+  awardEnemyReward(id: string, points: number): boolean {
+    if (this.rewardedEnemyIds.has(id)) return false;
+    this.rewardedEnemyIds.add(id);
+    this.addScore(points);
+    return true;
+  }
+
   addScore(points: number): void {
     this.score += points;
     bus.emit('score:changed', { score: this.score });
@@ -69,6 +78,7 @@ class GameState {
     this.levelCoins = 0;
     this.currentLevelId = '';
     this.collectedCoinIds.clear();
+    this.rewardedEnemyIds.clear();
     runAnalytics.reset();
   }
 }

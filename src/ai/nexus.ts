@@ -52,6 +52,7 @@ const LASER_HINT =
 const hintCache = new Map<string, string>();
 let requestCounter = 0;
 let inFlightToken: number | null = null;
+let activeRequestController: AbortController | undefined;
 let lastLiveRequestAt = Number.NEGATIVE_INFINITY;
 let activeLevelId: string | undefined;
 
@@ -126,6 +127,8 @@ export function resetHintState(): void {
   requestCounter += 1;
   hintCache.clear();
   activeLevelId = undefined;
+  activeRequestController?.abort();
+  activeRequestController = undefined;
 }
 
 export async function requestHint(
@@ -140,10 +143,12 @@ export async function requestHint(
   }
 
   let startedToken: number | null = null;
+  let requestController: AbortController | undefined;
   try {
     if (activeLevelId !== snapshot.levelId) {
       activeLevelId = snapshot.levelId;
       requestCounter += 1;
+      activeRequestController?.abort();
     }
 
     if (inFlightToken !== null) return { text: offlineHint, source: 'offline' };
@@ -183,21 +188,30 @@ export async function requestHint(
     startedToken = token;
     inFlightToken = token;
     lastLiveRequestAt = now;
+    const controller = new AbortController();
+    requestController = controller;
+    activeRequestController = controller;
 
     const liveRequest = Promise.resolve()
-      .then(() => ask(prompt))
+      .then(() => ask(prompt, { signal: controller.signal }))
       .then(
         (reply) => ({ kind: 'reply' as const, reply }),
         () => ({ kind: 'error' as const }),
       )
       .then((result) => {
-        if (inFlightToken === token) inFlightToken = null;
+        if (inFlightToken === token) {
+          inFlightToken = null;
+          if (activeRequestController === controller) activeRequestController = undefined;
+        }
         return result;
       });
 
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<{ kind: 'timeout' }>((resolve) => {
-      timeoutId = setTimeout(() => resolve({ kind: 'timeout' }), LIVE_REQUEST_TIMEOUT_MS);
+      timeoutId = setTimeout(() => {
+        controller.abort();
+        resolve({ kind: 'timeout' });
+      }, LIVE_REQUEST_TIMEOUT_MS);
     });
 
     const result = await Promise.race([liveRequest, timeout]);
@@ -216,6 +230,8 @@ export async function requestHint(
   } catch {
     if (startedToken !== null && inFlightToken === startedToken) {
       inFlightToken = null;
+      requestController?.abort();
+      if (activeRequestController === requestController) activeRequestController = undefined;
     }
     return { text: offlineHint, source: 'offline' };
   }

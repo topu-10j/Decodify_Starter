@@ -290,6 +290,48 @@ describe('requestHint', () => {
     expect(ask).toHaveBeenCalledTimes(2);
   });
 
+  it('aborts the client request when the UX timeout expires', async () => {
+    let requestSignal: AbortSignal | undefined;
+    vi.mocked(ask).mockImplementation(
+      (_prompt, options) =>
+        new Promise((resolve) => {
+          requestSignal = options?.signal;
+          requestSignal?.addEventListener('abort', () => resolve(null), { once: true });
+        }),
+    );
+
+    const result = requestHint(snapshot(), facts);
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(7_000);
+
+    await expect(result).resolves.toEqual({
+      text: 'Look around before moving on.',
+      source: 'offline',
+    });
+    expect(requestSignal?.aborted).toBe(true);
+  });
+
+  it('aborts an in-flight client request when hint state is reset', async () => {
+    let requestSignal: AbortSignal | undefined;
+    vi.mocked(ask).mockImplementation(
+      (_prompt, options) =>
+        new Promise((resolve) => {
+          requestSignal = options?.signal;
+          requestSignal?.addEventListener('abort', () => resolve('Stale hint.'), { once: true });
+        }),
+    );
+
+    const result = requestHint(snapshot(), facts);
+    await Promise.resolve();
+    resetHintState();
+
+    expect(requestSignal?.aborted).toBe(true);
+    await expect(result).resolves.toEqual({
+      text: 'Look around before moving on.',
+      source: 'offline',
+    });
+  });
+
   it('does not start a duplicate request while one is in flight', async () => {
     const pending = deferred<string | null>();
     vi.mocked(ask).mockReturnValue(pending.promise);
@@ -347,12 +389,16 @@ describe('requestHint', () => {
     expect(ask).toHaveBeenCalledTimes(2);
   });
 
-  it('returns cached live hints for the same level and zone', async () => {
-    vi.mocked(ask).mockResolvedValue('A live hint.');
+  it('distinguishes a live gateway call from a cached result by network call count', async () => {
+    vi.mocked(ask).mockResolvedValue('Gateway response.');
 
-    await requestHint(snapshot({ zoneId: 'bridge' }), facts);
-    await expect(requestHint(snapshot({ zoneId: 'bridge' }), facts)).resolves.toEqual({
-      text: 'A live hint.',
+    const live = await requestHint(snapshot({ zoneId: 'bridge' }), facts);
+    expect(live).toEqual({ text: 'Gateway response.', source: 'live' });
+    expect(ask).toHaveBeenCalledOnce();
+
+    const cached = await requestHint(snapshot({ zoneId: 'bridge' }), facts);
+    expect(cached).toEqual({
+      text: 'Gateway response.',
       source: 'live',
     });
     expect(ask).toHaveBeenCalledTimes(1);

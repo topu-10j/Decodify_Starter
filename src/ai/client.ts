@@ -26,6 +26,7 @@ export interface AskOptions {
   /** Extra system instructions prepended to the prompt. */
   system?: string;
   temperature?: number;
+  signal?: AbortSignal;
 }
 
 interface ChatMessage {
@@ -63,6 +64,12 @@ export function aiConfig(): AiConfig {
 export async function ask(prompt: string, options: AskOptions = {}): Promise<string | null> {
   const { baseUrl, apiKey, model } = aiConfig();
   const controller = new AbortController();
+  const abortFromCaller = (): void => controller.abort();
+  if (options.signal?.aborted) {
+    controller.abort();
+  } else {
+    options.signal?.addEventListener('abort', abortFromCaller, { once: true });
+  }
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   const messages: ChatMessage[] = [];
@@ -93,6 +100,7 @@ export async function ask(prompt: string, options: AskOptions = {}): Promise<str
     return null;
   } finally {
     clearTimeout(timeout);
+    options.signal?.removeEventListener('abort', abortFromCaller);
   }
 }
 

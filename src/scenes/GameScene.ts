@@ -128,6 +128,7 @@ export class GameScene extends Phaser.Scene {
       this.player,
       this.groups.phasePlatforms.getChildren() as PhasePlatform[],
     );
+    this.syncHintContext();
 
     this.setupCamera();
     this.setupCollisions();
@@ -176,6 +177,7 @@ export class GameScene extends Phaser.Scene {
     if (input.consumePhase()) this.phaseManager.tryToggle(time);
     this.player.update(time, delta);
     this.carryRiders();
+    this.syncHintContext();
 
     if (this.player.y > this.level.heightPx + 120) this.killPlayer();
   }
@@ -267,7 +269,7 @@ export class GameScene extends Phaser.Scene {
     if (stomping) {
       enemy.kill();
       player.bounce();
-      gameState.addScore(enemy.points);
+      gameState.awardEnemyReward(enemy.rewardId, enemy.points);
       this.burst(enemy.x, enemy.y, 0x9a6cff, 8);
       this.cameras.main.shake(70, 0.0035);
       return;
@@ -399,6 +401,7 @@ export class GameScene extends Phaser.Scene {
 
   private onScenePause = (): void => {
     this.scenePaused = true;
+    this.hintCoordinator.invalidate();
     input.setGameplayActionsEnabled(false);
     runAnalytics.pause(performance.now());
   };
@@ -440,7 +443,18 @@ export class GameScene extends Phaser.Scene {
       ...(zone ? { zoneId: zone.zoneId } : {}),
     };
 
-    this.hintCoordinator.request(snapshot, facts, this.liveHintGatewayEnabled());
+    this.hintCoordinator.request(
+      snapshot,
+      facts,
+      this.liveHintGatewayEnabled(),
+      (context) =>
+        !this.scenePaused &&
+        !this.finished &&
+        !this.dying &&
+        this.levelDef.id === context.levelId &&
+        this.phaseManager.phase === context.phase &&
+        this.currentZoneId() === context.zoneId,
+    );
   }
 
   private liveHintGatewayEnabled(): boolean {
@@ -460,6 +474,14 @@ export class GameScene extends Phaser.Scene {
         (candidate.xMin === undefined || xTile >= candidate.xMin) &&
         (candidate.xMax === undefined || xTile <= candidate.xMax),
     )?.zoneId;
+  }
+
+  private syncHintContext(): void {
+    this.hintCoordinator.setContext({
+      levelId: this.levelDef.id,
+      phase: this.phaseManager.phase,
+      zoneId: this.currentZoneId(),
+    });
   }
 
   private recordLifeLoss(): boolean {

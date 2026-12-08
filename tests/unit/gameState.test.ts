@@ -29,4 +29,21 @@ describe('GameState run coin collection', () => {
     expect(gameState.score).toBe(0);
     expect(gameState.collectCoin('1-1:coin:0')).toBe(true);
   });
+
+  it('awards each stable enemy reward once across restarts and resets for a new run', () => {
+    gameState.startRun('1-1');
+
+    expect(gameState.awardEnemyReward('1-1:enemy:3', 100)).toBe(true);
+    gameState.startLevel('1-1');
+    expect(gameState.awardEnemyReward('1-1:enemy:3', 100)).toBe(false);
+    expect(gameState.score).toBe(100);
+
+    gameState.startLevel('1-2');
+    expect(gameState.awardEnemyReward('1-2:enemy:3', 100)).toBe(true);
+    expect(gameState.score).toBe(200);
+
+    gameState.startRun('1-1');
+    expect(gameState.awardEnemyReward('1-1:enemy:3', 100)).toBe(true);
+    expect(gameState.score).toBe(100);
+  });
 });

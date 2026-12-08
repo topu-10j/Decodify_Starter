@@ -103,4 +103,42 @@ describe('HintCoordinator', () => {
     expect(publish).toHaveBeenCalledTimes(1);
     expect(publish).toHaveBeenCalledWith({ text: 'The bridge is ahead.', source: 'offline' });
   });
+
+  it.each([
+    { name: 'level', changes: { levelId: '1-2' } },
+    { name: 'zone', changes: { zoneId: 'upper-path' } },
+    { name: 'phase', changes: { phase: 'corrupted' as const } },
+  ])('discards a pending live hint when the $name changes', async ({ changes }) => {
+    const pending = deferred<HintResult>();
+    const publish = vi.fn();
+    const coordinator = new HintCoordinator(publish, () => pending.promise);
+
+    coordinator.request(snapshot, facts, true);
+    coordinator.setContext({ ...snapshot, ...changes });
+    pending.resolve({ text: 'Stale advice.', source: 'live' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledWith({ text: 'The bridge is ahead.', source: 'offline' });
+  });
+
+  it('invalidates live publication on pause without resetting offline feedback throttle', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    const pending = deferred<HintResult>();
+    const publish = vi.fn();
+    const coordinator = new HintCoordinator(publish, () => pending.promise);
+
+    coordinator.request(snapshot, facts, true);
+    coordinator.invalidate();
+    now.mockReturnValue(1_500);
+
+    expect(coordinator.request(snapshot, facts, false)).toBe(false);
+    pending.resolve({ text: 'Paused advice.', source: 'live' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledWith({ text: 'The bridge is ahead.', source: 'offline' });
+  });
 });

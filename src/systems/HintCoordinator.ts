@@ -9,6 +9,8 @@ import {
 
 type HintRequest = (snapshot: PlayerSnapshot, facts: LevelFacts) => Promise<HintResult>;
 type HintPublisher = (result: HintResult) => void;
+type HintContext = Pick<PlayerSnapshot, 'levelId' | 'zoneId' | 'phase'>;
+type HintContextCheck = (context: HintContext) => boolean;
 
 const OFFLINE_HINT_INTERVAL_MS = 1_000;
 
@@ -17,13 +19,25 @@ export class HintCoordinator {
   private generation = 0;
   private pending = false;
   private lastOfflineAt = -Infinity;
+  private contextKey?: string;
 
   constructor(
     private readonly publish: HintPublisher,
     private readonly fetchHint: HintRequest = requestHint,
   ) {}
 
-  request(snapshot: PlayerSnapshot, facts: LevelFacts, allowLive: boolean): boolean {
+  request(
+    snapshot: PlayerSnapshot,
+    facts: LevelFacts,
+    allowLive: boolean,
+    isContextCurrent: HintContextCheck = () => true,
+  ): boolean {
+    const context: HintContext = {
+      levelId: snapshot.levelId,
+      zoneId: snapshot.zoneId,
+      phase: snapshot.phase,
+    };
+    this.setContext(context);
     if (this.pending) return false;
 
     const now = Date.now();
@@ -43,7 +57,13 @@ export class HintCoordinator {
     void this.fetchHint(snapshot, facts)
       .then(
         (result) => {
-          if (generation === this.generation && result.source === 'live') this.publish(result);
+          if (
+            generation === this.generation &&
+            result.source === 'live' &&
+            isContextCurrent(context)
+          ) {
+            this.publish(result);
+          }
         },
         (error: unknown) => {
           if (generation === this.generation) {
@@ -58,12 +78,19 @@ export class HintCoordinator {
     return true;
   }
 
+  setContext(context: HintContext): void {
+    const key = JSON.stringify([context.levelId, context.zoneId ?? null, context.phase]);
+    if (this.contextKey !== undefined && this.contextKey !== key) this.invalidate();
+    this.contextKey = key;
+  }
+
   invalidate(resetModule = false): void {
     this.generation += 1;
     this.pending = false;
     if (resetModule) {
       resetHintState();
       this.lastOfflineAt = -Infinity;
+      this.contextKey = undefined;
     }
   }
 }
