@@ -32,8 +32,8 @@ export interface PlayerSpec {
 }
 
 export const PLAYER_SPEC: PlayerSpec = {
-  // TODO(workshop): change this to your own spritesheet key (challenge 4).
-  texture: 'hero',
+  // Custom teal-shirt anime runner inspired by the supplied character reference.
+  texture: 'decodify-anime-hero',
   body: { width: 16, height: 24, offsetX: 8, offsetY: 5 },
   anims: {
     idle: [0],

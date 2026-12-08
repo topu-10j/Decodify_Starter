@@ -3,6 +3,7 @@ import { DEPTH } from '@/config/game';
 import { TEX } from '@/core/textures';
 import { TUNING } from '@/config/physics';
 import { DASH_SPEED, DashManager } from '@/systems/DashManager';
+import { gameSettings } from '@/systems/GameSettings';
 import { input } from '@/systems/InputManager';
 import { approach } from '@/utils/math';
 import type { PlayerSpec } from '@/content/player';
@@ -44,6 +45,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private dashStateInitialized = false;
   private nextDashTrailAt = 0;
   private dashTrailImages = new Set<Phaser.GameObjects.Image>();
+  private nextDustAt = 0;
+  private wasGrounded = false;
 
   constructor(scene: Phaser.Scene, x: number, y: number, spec: PlayerSpec) {
     super(scene, x, y, spec.texture, spec.anims.idle[0] ?? 0);
@@ -83,6 +86,19 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const dt = Math.min(delta, 40) / 1000;
     const onGround = this.body.blocked.down;
     this.dash.update(time, onGround);
+    const horizontalSpeed = Math.abs(this.body.velocity.x);
+    const motionEffectsEnabled =
+      gameSettings.current.particleEffects && !gameSettings.current.reducedMotion;
+
+    // Lightweight anime-style motion accents; visual only, never alter the hitbox.
+    if (motionEffectsEnabled && onGround && horizontalSpeed > 65 && time >= this.nextDustAt) {
+      this.spawnFootDust();
+      this.nextDustAt = time + 95;
+    }
+    if (motionEffectsEnabled && onGround && !this.wasGrounded && time > 100) {
+      this.spawnLandingDust();
+    }
+    this.wasGrounded = onGround;
 
     // Terminal velocity is enforced here so the tuning panel can change it.
     this.body.setMaxVelocity(Math.max(TUNING.maxRun * 2.2, DASH_SPEED), TUNING.maxFall);
@@ -110,7 +126,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     if (this.dash.isDashing(time)) {
       this.body.setVelocityX(this.dash.dashDirection * DASH_SPEED);
-      if (time >= this.nextDashTrailAt) this.emitDashTrail(time);
+      if (
+        gameSettings.current.particleEffects &&
+        !gameSettings.current.reducedMotion &&
+        time >= this.nextDashTrailAt
+      ) {
+        this.emitDashTrail(time);
+      }
     } else {
       const target = dir * TUNING.maxRun;
       const accel = onGround ? (dir !== 0 ? TUNING.runAccel : TUNING.runDecel) : TUNING.airAccel;
@@ -139,7 +161,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     // --- animation -------------------------------------------------------
-    const vx = Math.abs(this.body.velocity.x);
+    const vx = horizontalSpeed;
     if (!onGround) {
       this.play(this.body.velocity.y < 0 ? PLAYER_ANIM.jump : PLAYER_ANIM.fall, true);
     } else if (vx > 18) {
@@ -149,7 +171,32 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     // --- invulnerability blink -------------------------------------------
-    this.setAlpha(this.isInvulnerable(time) ? 0.45 + 0.25 * Math.sin(time / 55) : 1);
+    const showInvulnerabilityBlink =
+      this.isInvulnerable(time) &&
+      !gameSettings.current.flashReduction &&
+      !gameSettings.current.reducedMotion;
+    this.setAlpha(showInvulnerabilityBlink ? 0.45 + 0.25 * Math.sin(time / 55) : 1);
+  }
+
+  private spawnFootDust(): void {
+    const x = this.x - this.facing * 8;
+    const y = this.body.bottom - 2;
+    const dust = this.scene.add.circle(x, y, 2.2, 0x67e8f9, 0.5).setDepth(DEPTH.effects);
+    this.scene.tweens.add({
+      targets: dust, x: x - this.facing * 10, y: y - 5, alpha: 0, scale: 1.8,
+      duration: 260, onComplete: () => dust.destroy(),
+    });
+  }
+
+  private spawnLandingDust(): void {
+    for (const direction of [-1, 1]) {
+      const dust = this.scene.add.circle(this.x + direction * 7, this.body.bottom - 2, 2.8, 0xa5f3fc, 0.62)
+        .setDepth(DEPTH.effects);
+      this.scene.tweens.add({
+        targets: dust, x: dust.x + direction * 13, y: dust.y - 4, alpha: 0, scale: 1.5,
+        duration: 300, onComplete: () => dust.destroy(),
+      });
+    }
   }
 
   /** A stomp bounce. Refills the jump so chaining feels good. */

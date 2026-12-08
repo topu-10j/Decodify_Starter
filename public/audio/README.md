@@ -1,30 +1,12 @@
-# Put your audio here
+# Decodify audio
 
-The base game is **silent on purpose**. Sound is
-[challenge 11](../docs/CHALLENGES.md#challenge-11--give-it-a-voice), an opt-in.
+Phase 3 uses the Web Audio API to synthesize lightweight sound effects and an
+ambient background chord at runtime. No downloaded audio files or external
+network requests are required.
 
-Suggested files:
+- Sound effects: jump, coin, enemy stomp, damage, spring, victory, game over.
+- Background music: soft ambient three-note layer.
+- Both categories can be enabled or disabled independently in Pause → Settings.
 
-| Key     | File        | When                |
-| ------- | ----------- | ------------------- |
-| `jump`  | `jump.wav`  | player jumps        |
-| `coin`  | `coin.wav`  | coin collected      |
-| `stomp` | `stomp.wav` | enemy stomped       |
-| `music` | `music.ogg` | looping level theme |
-
-Load them in `src/scenes/BootScene.ts` → `PreloadScene.preload()`:
-
-```ts
-this.load.audio('jump', 'audio/jump.wav');
-this.load.audio('music', 'audio/music.ogg');
-```
-
-Keep files small, and guard playback so deleting this folder never breaks the
-game:
-
-```ts
-if (scene.sound.get(key)) scene.sound.play(key, { volume: 0.6 });
-```
-
-Only use audio you can license. Record the source and license in
-`docs/ASSETS.md` or a `CREDITS.md`.
+Audio starts only after a keyboard or pointer gesture, following browser
+autoplay restrictions. If Web Audio is unavailable, gameplay continues silently.

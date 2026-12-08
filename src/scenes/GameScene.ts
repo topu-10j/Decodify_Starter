@@ -24,6 +24,8 @@ import { LevelManager } from '@/systems/LevelManager';
 import { PhaseManager } from '@/systems/PhaseManager';
 import { runAnalytics, summarizeRun } from '@/systems/RunAnalytics';
 import { save } from '@/systems/SaveManager';
+import { gameSettings } from '@/systems/GameSettings';
+import { audio } from '@/systems/AudioManager';
 import { TuningPanel } from '@/ui/TuningPanel';
 import { worldToTileIndex } from '@/utils/math';
 import type { LevelDef, RunResult, RunStatsPayload } from '@/types';
@@ -62,6 +64,7 @@ export class GameScene extends Phaser.Scene {
   private gameOverEmitted = false;
   private resultStarted = false;
   private scenePaused = false;
+  private previousVelocityY = 0;
   private tuning?: TuningPanel;
   private hazardsOverlap?: Phaser.Physics.Arcade.Collider;
   private readonly hintCoordinator = new HintCoordinator((result) => {
@@ -86,12 +89,16 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.levelDef = def;
+    this.sound.mute = true;
+    this.input.once('pointerdown', () => audio.unlock());
+    this.input.keyboard?.once('keydown', () => audio.unlock());
     this.finished = false;
     this.dying = false;
     this.gameOverPending = false;
     this.gameOverEmitted = false;
     this.resultStarted = false;
     this.scenePaused = false;
+    this.previousVelocityY = 0;
     this.platformPrev.clear();
     this.hintCoordinator.invalidate(true);
     gameState.startLevel(def.id);
@@ -176,6 +183,8 @@ export class GameScene extends Phaser.Scene {
 
     if (input.consumePhase()) this.phaseManager.tryToggle(time);
     this.player.update(time, delta);
+    if (this.previousVelocityY >= 0 && this.player.body.velocity.y < -80) audio.play('jump');
+    this.previousVelocityY = this.player.body.velocity.y;
     this.carryRiders();
     this.syncHintContext();
 
@@ -257,6 +266,7 @@ export class GameScene extends Phaser.Scene {
     if (!gameState.collectCoin(coin.runCoinId)) return;
     gameState.addCoin();
     this.burst(coin.x, coin.y, 0xffd166, 6);
+    audio.play('coin');
   }
 
   private handleEnemy(enemy: Enemy): void {
@@ -271,12 +281,14 @@ export class GameScene extends Phaser.Scene {
       player.bounce();
       gameState.awardEnemyReward(enemy.rewardId, enemy.points);
       this.burst(enemy.x, enemy.y, 0x9a6cff, 8);
-      this.cameras.main.shake(70, 0.0035);
+      audio.play('stomp');
+      if (gameSettings.current.screenShake) this.cameras.main.shake(70, 0.0035);
       return;
     }
 
     if (!player.hurt(enemy.x, this.time.now)) return;
     this.burst(player.x, player.y, 0xff6b6b, 5);
+    audio.play('hurt');
     if (!this.recordLifeLoss()) this.gameOver();
   }
 
@@ -288,6 +300,7 @@ export class GameScene extends Phaser.Scene {
     spring.trigger();
     player.springBounce();
     this.burst(spring.x, spring.y - 8, 0xff8ba5, 6);
+    audio.play('spring');
   }
 
   /* ------------------------------------------------------------- state */
@@ -301,7 +314,7 @@ export class GameScene extends Phaser.Scene {
     this.phaseManager.reset();
     const alive = this.recordLifeLoss();
     runAnalytics.pause(performance.now());
-    this.cameras.main.shake(140, 0.009);
+    if (gameSettings.current.screenShake) this.cameras.main.shake(140, 0.009);
 
     if (!alive) this.scene.stop(SCENES.HUD);
     this.time.delayedCall(780, () => {
@@ -341,6 +354,7 @@ export class GameScene extends Phaser.Scene {
     this.finished = true;
     this.hintCoordinator.invalidate();
     runAnalytics.pause(performance.now());
+    audio.play('victory');
 
     this.player.body.setVelocity(0, 0);
     this.player.body.enable = false;
@@ -363,7 +377,9 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.burst(this.player.x, this.player.y - 24, 0x7ef2d0, 18);
-    this.cameras.main.flash(180, 255, 255, 255);
+    if (!gameSettings.current.flashReduction && !gameSettings.current.reducedMotion) {
+      this.cameras.main.flash(180, 255, 255, 255);
+    }
 
     this.time.delayedCall(550, () => this.finishRun('complete'));
   }
@@ -377,6 +393,7 @@ export class GameScene extends Phaser.Scene {
 
     const stats = this.buildRunStats(outcome);
     bus.emit('run:stats', stats);
+    if (outcome === 'gameover') audio.play('gameover');
 
     const result: RunResult = {
       outcome,
@@ -393,8 +410,8 @@ export class GameScene extends Phaser.Scene {
     this.scene.start(SCENES.RESULT, result);
   }
 
-  private pauseGame(): void {
-    if (this.finished || this.dying) return;
+  pauseGame(): void {
+    if (this.finished || this.dying || this.scenePaused) return;
     this.scene.pause();
     this.scene.launch(SCENES.PAUSE, { levelId: this.levelDef.id });
   }
@@ -552,6 +569,7 @@ export class GameScene extends Phaser.Scene {
   /* ------------------------------------------------------------ effects */
 
   private burst(x: number, y: number, tint: number, quantity: number): void {
+    if (!gameSettings.current.particleEffects || gameSettings.current.reducedMotion) return;
     const emitter = this.add.particles(x, y, TEX.particle, {
       speed: { min: 60, max: 190 },
       angle: { min: 200, max: 340 },

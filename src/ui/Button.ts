@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { GAME } from '@/config/game';
+import { DEPTH, GAME } from '@/config/game';
+import { audio } from '@/systems/AudioManager';
 
 export interface ButtonOptions {
   width?: number;
@@ -44,11 +45,15 @@ export class Button extends Phaser.GameObjects.Container {
     this.on('pointerover', () => this.bg.setFillStyle(this.hover));
     this.on('pointerout', () => this.bg.setFillStyle(this.normal));
     this.on('pointerdown', () => {
+      audio.unlock();
+      audio.play('ui');
       this.bg.setFillStyle(this.normal);
       options.onClick();
     });
 
     scene.add.existing(this);
+    // Keep menu buttons above overlay panels and their decorative layers.
+    this.setDepth(DEPTH.overlay + 10);
   }
 
   setSelected(selected: boolean): void {

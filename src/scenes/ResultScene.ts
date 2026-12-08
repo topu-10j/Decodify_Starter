@@ -5,29 +5,56 @@ import { getLevel, nextLevel } from '@/levels/worlds';
 import { gameState } from '@/systems/GameState';
 import { save } from '@/systems/SaveManager';
 import { Button } from '@/ui/Button';
+import { gameSettings } from '@/systems/GameSettings';
 import type { RunResult } from '@/types';
+
+interface RunStatsView {
+  levelId: string;
+  outcome: 'complete' | 'gameover';
+  deaths: number;
+  elapsedMs: number;
+  formattedElapsed: string;
+  score: number;
+  coins: number;
+  lives: number;
+  rank: 'S' | 'A' | 'B' | 'C';
+}
 
 /** End-of-level / game-over screen. */
 export class ResultScene extends Phaser.Scene {
-  private result!: RunResult;
+  private result!: RunResult & { stats?: RunStatsView };
 
   constructor() {
     super(SCENES.RESULT);
   }
 
-  create(data: RunResult): void {
+  create(data: RunResult & { stats?: RunStatsView }): void {
     this.result = data;
-    const complete = data.outcome === 'complete';
-    const level = getLevel(data.levelId);
-    const next = nextLevel(data.levelId);
-    const best = save.bestFor(data.levelId);
+    const stats = data.stats;
+    const levelId = stats?.levelId ?? data.levelId;
+    const outcome = stats?.outcome ?? data.outcome;
+    const complete = outcome === 'complete';
+    const level = getLevel(levelId);
+    const next = nextLevel(levelId);
+    const best = save.bestFor(levelId);
 
-    this.add
+    const backdrop = this.add
       .rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, complete ? 0x10251c : 0x26141a, 0.92)
       .setOrigin(0)
-      .setDepth(DEPTH.background);
+      .setDepth(DEPTH.background)
+      .setAlpha(0);
+    if (!gameSettings.current.reducedMotion) {
+      this.tweens.add({ targets: backdrop, alpha: 0.94, duration: 420, ease: 'Sine.Out' });
+    } else backdrop.setAlpha(0.94);
 
-    this.add
+    const panel = this.add.rectangle(GAME.WIDTH / 2, 300, 610, 420, 0x071426, 0.76)
+      .setStrokeStyle(2, complete ? 0x34d399 : 0xfb7185, 0.72)
+      .setDepth(DEPTH.overlay - 1).setAlpha(0).setScale(0.94);
+    if (!gameSettings.current.reducedMotion) {
+      this.tweens.add({ targets: panel, alpha: 1, scale: 1, duration: 360, ease: 'Back.Out' });
+    } else panel.setAlpha(1).setScale(1);
+
+    const heading = this.add
       .text(GAME.WIDTH / 2, 118, complete ? 'LEVEL COMPLETE' : 'GAME OVER', {
         fontFamily: GAME.FONT,
         fontSize: '54px',
@@ -37,10 +64,13 @@ export class ResultScene extends Phaser.Scene {
         strokeThickness: 8,
       })
       .setOrigin(0.5)
-      .setDepth(DEPTH.overlay);
+      .setDepth(DEPTH.overlay)
+      .setScale(0.82);
+    if (!gameSettings.current.reducedMotion) this.tweens.add({ targets: heading, scale: 1, duration: 420, ease: 'Back.Out' });
+    else heading.setScale(1);
 
     this.add
-      .text(GAME.WIDTH / 2, 172, level?.name ?? data.levelId, {
+      .text(GAME.WIDTH / 2, 172, level?.name ?? levelId, {
         fontFamily: GAME.FONT,
         fontSize: '20px',
         color: '#eaf3ff',
@@ -48,73 +78,85 @@ export class ResultScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay);
 
-    const lines = complete
-      ? [
-          `Coins collected   ${data.coins}`,
-          `Score             ${data.score}`,
-          `Lives remaining   ${data.lives}`,
-        ]
-      : [`Coins collected   ${data.coins}`, `Score             ${data.score}`];
+    const lines = [
+      `LEVEL ID          ${levelId}`,
+      `OUTCOME           ${outcome.toUpperCase()}`,
+      `RANK              ${stats?.rank ?? '—'}`,
+      `SCORE             ${stats?.score ?? data.score}`,
+      `COINS             ${stats?.coins ?? data.coins}`,
+      `DEATHS            ${stats?.deaths ?? '—'}`,
+      `ELAPSED           ${stats?.formattedElapsed ?? '—'}`,
+      `ELAPSED MS        ${stats?.elapsedMs ?? '—'}`,
+      `LIVES             ${stats?.lives ?? data.lives}`,
+    ];
 
     this.add
-      .text(GAME.WIDTH / 2, 236, lines.join('\n'), {
+      .text(GAME.WIDTH / 2, 184, lines.join('\n'), {
         fontFamily: GAME.MONO,
-        fontSize: '17px',
+        fontSize: '13px',
         color: '#dbe7ff',
-        align: 'center',
-        lineSpacing: 8,
+        align: 'left',
+        lineSpacing: 2,
       })
       .setOrigin(0.5, 0)
       .setDepth(DEPTH.overlay);
 
+    this.add.text(GAME.WIDTH / 2, 358, 'ROOTx TEAM  ·  DECODIFY', {
+      fontFamily: GAME.MONO, fontSize: '11px', color: '#9fb4cc', letterSpacing: 1,
+    }).setOrigin(0.5).setDepth(DEPTH.overlay);
+
     if (complete && best) {
       this.add
-        .text(
-          GAME.WIDTH / 2,
-          316,
-          `best on this level   ${best.coins} coins  ·  ${best.score} pts`,
-          {
-            fontFamily: GAME.MONO,
-            fontSize: '13px',
-            color: '#9fb4cc',
-          },
-        )
+        .text(GAME.WIDTH / 2, 380, `BEST  ${best.coins} COINS  ·  ${best.score} PTS`, {
+          fontFamily: GAME.MONO, fontSize: '11px', color: '#9fb4cc',
+        })
         .setOrigin(0.5)
         .setDepth(DEPTH.overlay);
     }
 
     if (complete && next) {
-      new Button(this, GAME.WIDTH / 2, 392, `Next: ${next.name}`, {
+      new Button(this, GAME.WIDTH / 2, 426, `Next: ${next.name}`, {
         primary: true,
         onClick: () => this.startNext(next.id),
       });
-      new Button(this, GAME.WIDTH / 2, 452, 'Retry this level', { onClick: () => this.retry() });
+      new Button(this, GAME.WIDTH / 2 - 135, 480, 'Retry this level', { width: 220, onClick: () => this.retry() });
+      new Button(this, GAME.WIDTH / 2 + 135, 480, 'Level select', { width: 220, onClick: () => this.toSelect() });
     } else {
-      new Button(this, GAME.WIDTH / 2, 392, complete ? 'Back to level select' : 'Try again', {
-        primary: !complete,
-        onClick: () => (complete ? this.toSelect() : this.retry()),
+      new Button(this, GAME.WIDTH / 2 - 135, 455, 'Retry this level', {
+        width: 220, primary: !complete, onClick: () => this.retry(),
       });
-      new Button(this, GAME.WIDTH / 2, 452, 'Level select', { onClick: () => this.toSelect() });
+      new Button(this, GAME.WIDTH / 2 + 135, 455, 'Level select', {
+        width: 220, onClick: () => this.toSelect(),
+      });
     }
 
     this.add
       .text(
         GAME.WIDTH / 2,
-        GAME.HEIGHT - 26,
+        GAME.HEIGHT - 8,
         complete && next
           ? 'ENTER  next      R  retry      ESC  level select'
           : 'ENTER / ESC  level select      R  retry',
-        { fontFamily: GAME.MONO, fontSize: '12px', color: '#c9d6e8' },
+        { fontFamily: GAME.MONO, fontSize: '10px', color: '#c9d6e8' },
       )
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay);
 
-    this.input.keyboard?.on('keydown-ENTER', () => {
+    const keyboard = this.input.keyboard;
+    const onEnter = (): void => {
       if (complete && next) this.startNext(next.id);
       else this.toSelect();
+    };
+    const onEscape = (): void => this.toSelect();
+    const onRetry = (): void => this.retry();
+    keyboard?.on('keydown-ENTER', onEnter);
+    keyboard?.on('keydown-ESC', onEscape);
+    keyboard?.on('keydown-R', onRetry);
+    this.events.once('shutdown', () => {
+      keyboard?.off('keydown-ENTER', onEnter);
+      keyboard?.off('keydown-ESC', onEscape);
+      keyboard?.off('keydown-R', onRetry);
     });
-    this.input.keyboard?.on('keydown-ESC', () => this.toSelect());
-    this.input.keyboard?.on('keydown-R', () => this.retry());
   }
 
   private startNext(levelId: string): void {
@@ -123,8 +165,9 @@ export class ResultScene extends Phaser.Scene {
   }
 
   private retry(): void {
-    gameState.startRun(this.result.levelId);
-    this.scene.start(SCENES.GAME, { levelId: this.result.levelId });
+    const levelId = this.result.stats?.levelId ?? this.result.levelId;
+    gameState.startRun(levelId);
+    this.scene.start(SCENES.GAME, { levelId });
   }
 
   private toSelect(): void {
