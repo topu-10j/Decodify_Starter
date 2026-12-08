@@ -78,6 +78,7 @@ export interface GameEvents {
   'level:complete': { levelId: string; coins: number; score: number; lives: number };
   'game:over': { levelId: string; coins: number; score: number };
   'phase:changed': { phase: RealityPhase };
+  'dash:changed': { ready: boolean; cooldownMs: number };
   toast: { text: string };
   'tuning:changed': { key: string; value: number };
 }

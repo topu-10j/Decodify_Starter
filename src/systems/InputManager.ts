@@ -11,13 +11,16 @@ const RIGHT_KEYS = ['ArrowRight', 'KeyD'];
 const DOWN_KEYS = ['ArrowDown', 'KeyS'];
 const JUMP_KEYS = ['Space', 'KeyZ', 'KeyW', 'ArrowUp'];
 const PHASE_KEYS = ['KeyQ'];
+const DASH_KEYS = ['ShiftLeft', 'ShiftRight'];
 
-const CAPTURED = new Set([...LEFT_KEYS, ...RIGHT_KEYS, ...DOWN_KEYS, ...JUMP_KEYS]);
+const CAPTURED = new Set([...LEFT_KEYS, ...RIGHT_KEYS, ...DOWN_KEYS, ...JUMP_KEYS, ...DASH_KEYS]);
 
 export class InputManager {
   private held = new Set<string>();
   private jumpQueued = false;
   private phaseQueued = false;
+  private dashQueued = false;
+  private gameplayActionsEnabled = true;
   private touch = { left: false, right: false, jump: false };
 
   constructor() {
@@ -29,7 +32,15 @@ export class InputManager {
 
   private onKeyDown = (event: KeyboardEvent): void => {
     if (PHASE_KEYS.includes(event.code)) {
-      if (!event.repeat) this.phaseQueued = true;
+      if (!event.repeat && this.gameplayActionsEnabled) this.phaseQueued = true;
+      return;
+    }
+
+    if (DASH_KEYS.includes(event.code)) {
+      event.preventDefault();
+      if (event.repeat) return;
+      this.held.add(event.code);
+      if (this.gameplayActionsEnabled) this.dashQueued = true;
       return;
     }
 
@@ -52,6 +63,7 @@ export class InputManager {
     this.held.clear();
     this.touch.left = this.touch.right = this.touch.jump = false;
     this.phaseQueued = false;
+    this.dashQueued = false;
   };
 
   get left(): boolean {
@@ -88,6 +100,20 @@ export class InputManager {
     return true;
   }
 
+  /** Returns true exactly once per Shift press. */
+  consumeDash(): boolean {
+    if (!this.dashQueued) return false;
+    this.dashQueued = false;
+    return true;
+  }
+
+  /** Disable queued abilities while the game scene is paused or transitioning. */
+  setGameplayActionsEnabled(enabled: boolean): void {
+    if (this.gameplayActionsEnabled === enabled) return;
+    this.gameplayActionsEnabled = enabled;
+    this.clearTransient();
+  }
+
   /** Called by on-screen touch buttons. */
   setTouch(action: 'left' | 'right' | 'jump', down: boolean): void {
     this.touch[action] = down;
@@ -98,6 +124,7 @@ export class InputManager {
   clearTransient(): void {
     this.jumpQueued = false;
     this.phaseQueued = false;
+    this.dashQueued = false;
   }
 
   destroy(): void {

@@ -37,6 +37,7 @@ export class PhasePlatform extends Phaser.Physics.Arcade.Image {
     this.body.setImmovable(true);
     this.body.setSize(96, 14);
     this.body.setOffset(0, 5);
+    this.body.updateBounds();
     this.setSolid(phase === 'normal');
   }
 

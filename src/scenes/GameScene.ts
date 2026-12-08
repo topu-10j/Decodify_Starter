@@ -73,7 +73,10 @@ export class GameScene extends Phaser.Scene {
     this.dying = false;
     this.platformPrev.clear();
     gameState.startLevel(def.id);
+    input.setGameplayActionsEnabled(true);
     input.clearTransient();
+    this.events.on(Phaser.Scenes.Events.PAUSE, this.onScenePause);
+    this.events.on(Phaser.Scenes.Events.RESUME, this.onSceneResume);
 
     this.physics.world.gravity.y = TUNING.gravity;
 
@@ -120,6 +123,11 @@ export class GameScene extends Phaser.Scene {
 
     this.events.once('shutdown', () => {
       this.phaseManager.reset();
+      this.player.resetDash();
+      this.events.off(Phaser.Scenes.Events.PAUSE, this.onScenePause);
+      this.events.off(Phaser.Scenes.Events.RESUME, this.onSceneResume);
+      input.setGameplayActionsEnabled(true);
+      input.clearTransient();
       this.scene.stop(SCENES.HUD);
       this.tuning?.destroy();
       this.tuning = undefined;
@@ -196,6 +204,8 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-R', () => {
       if (!this.finished) {
         this.phaseManager.reset();
+        this.player.resetDash();
+        input.clearTransient();
         this.scene.restart({ levelId: this.levelDef.id });
       }
     });
@@ -261,6 +271,7 @@ export class GameScene extends Phaser.Scene {
 
   private gameOver(): void {
     if (this.finished) return;
+    this.player.resetDash();
     this.phaseManager.reset();
     this.time.delayedCall(120, () => this.finishRun('gameover'));
   }
@@ -271,6 +282,7 @@ export class GameScene extends Phaser.Scene {
 
     this.player.body.setVelocity(0, 0);
     this.player.body.enable = false;
+    this.player.resetDash();
     this.phaseManager.reset();
 
     save.recordBest(this.levelDef.id, {
@@ -306,6 +318,7 @@ export class GameScene extends Phaser.Scene {
       lives: outcome === 'gameover' ? 0 : gameState.lives,
     };
 
+    this.player.resetDash();
     this.phaseManager.reset();
     this.scene.stop(SCENES.HUD);
     this.scene.start(SCENES.RESULT, result);
@@ -316,6 +329,14 @@ export class GameScene extends Phaser.Scene {
     this.scene.pause();
     this.scene.launch(SCENES.PAUSE, { levelId: this.levelDef.id });
   }
+
+  private onScenePause = (): void => {
+    input.setGameplayActionsEnabled(false);
+  };
+
+  private onSceneResume = (): void => {
+    input.setGameplayActionsEnabled(true);
+  };
 
   /* -------------------------------------------------------- platform ride */
 
