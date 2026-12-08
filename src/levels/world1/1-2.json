@@ -13,7 +13,7 @@
     "^": "spike",
     "S": "spring"
   },
-  "hint": "Springs launch you higher. Ride the moving platform over the gap.",
+  "hint": "Springs launch you higher. Time your jump onto the moving platform and watch the spikes.",
   "map": [
     "........................................................................",
     "........................................................................",
@@ -41,8 +41,8 @@
       "name": "Keeper",
       "lines": [
         "Welcome to the workshop!",
-        "Open src/content/index.ts to add your own rules.",
-        "The spring over there is very proud of itself."
+        "Use one-way ledges and the moving platform to cross gaps cleanly.",
+        "That spring ahead launches you high—check for extra coins."
       ]
     },
     {
